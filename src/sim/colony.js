@@ -11,7 +11,7 @@ export const CASTE = {
 export const CHAMBERS = {
   granary: { name: 'Granary', cost: 20, work: 26, text: 'Dry store for seeds. Food capacity +250.' },
   nursery2: { name: 'Deep nursery', cost: 45, work: 34, text: 'Warm brood room. Colony size +60, brood grows faster.' },
-  barracks: { name: 'Barracks', cost: 40, work: 30, text: 'Lets the nurses raise big-headed soldiers.' },
+  barracks: { name: 'Barracks', cost: 40, work: 30, text: 'Colony size +30, and the nurses can raise big-headed soldiers.' },
   resin: { name: 'Resin vault', cost: 60, work: 36, text: 'Wood ants line rooms with pine resin, a natural antiseptic. Everyone heals.' },
   winter: { name: 'Winter hall', cost: 90, work: 46, text: 'The deepest hall. Colony size +100.' },
 };
@@ -55,10 +55,11 @@ export class Sim {
   populate(workers = 26) {
     const H = this.w.home.nodes, R = this.rivalNest = this.w.rival; this.queen = this.spawn(0, 'queen', H.queen.floor, { st: 'queen' }); this.F.project(this.queen.p, this.queen.n, 1, 6);
     for (let i = 0; i < workers; i++) { const r = ['hall', 'nursery', 'queen'][i % 3]; const a = this.spawn(0, 'worker', this.spot(this.w.home, r)); a.at = r; a.t = this.R() * 6; }
-    this.rqueen = this.spawn(1, 'queen', R.nodes.queen.floor, { st: 'queen', hp: 620, max: 620 }); for (let i = 0; i < 24; i++) this.rivalSpawn(); for (let i = 0; i < 9; i++) this.lay(i % 3 === 0 ? 'larva' : i % 3 === 1 ? 'pupa' : 'egg'); this.addAphids();
-    const sp = POI.spider; this.beast('spider', [sp.x, this.F.height(sp.x, sp.z), sp.z], { hp: 780, dmg: 30, size: 3.1, speed: 11, aggro: 25, reach: 5.2, home: [sp.x, sp.z] }); const ap = POI.aphids; this.beast('ladybird', [ap.x + 13, this.F.height(ap.x + 13, ap.z + 8), ap.z + 8], { hp: 170, dmg: 6, size: 2.5, speed: 4.2, aggro: 0, reach: 2.8, home: [ap.x, ap.z] });
+    this.rqueen = this.spawn(1, 'queen', R.nodes.queen.floor, { st: 'queen', hp: 900, max: 900, dmg: 15 }); for (let i = 0; i < 24; i++) this.rivalSpawn(); for (let i = 0; i < 9; i++) this.lay(i % 3 === 0 ? 'larva' : i % 3 === 1 ? 'pupa' : 'egg'); this.addAphids();
+    const sp = POI.spider; this.beast('spider', [sp.x, this.F.height(sp.x, sp.z), sp.z], { hp: 780, dmg: 30, size: 3.1, speed: 11, aggro: 25, reach: 5.2, home: [sp.x, sp.z] }); this.ladybird();
     this.caterpillar([-20, 52]); this.caterpillar([74, 8]);
   }
+  ladybird() { const ap = POI.aphids; return this.beast('ladybird', [ap.x + 13, this.F.height(ap.x + 13, ap.z + 8), ap.z + 8], { hp: 170, dmg: 6, size: 2.5, speed: 4.2, aggro: 0, reach: 2.8, home: [ap.x, ap.z] }); }
   rivalSpawn() { const R = this.w.rival, room = ['guard', 'hall', 'queen', 'nursery'][(this.R() * 4) | 0], s = this.R() < 0.38; const a = this.spawn(1, s ? 'soldier' : 'worker', this.spot(R, room)); a.at = room; if (this.R() < 0.38) { const g = this.R() * 6.28, d = 9 + this.R() * 14, x = RIVAL.x + Math.cos(g) * d, z = RIVAL.z + Math.sin(g) * d; a.p = [x, this.F.height(x, z), z]; a.at = 'out'; } return a; }
   beast(kind, p, o) { const b = { id: UID++, kind, col: 2, p: p.slice(), n: [0, 1, 0], f: [0, 0, 1], v: 0, max: o.hp, st: 'wander', t: 2, atk: 0, dead: 0, hurt: 0, lunge: 0, seed: this.R(), ...o }; this.beasts.push(b); return b; }
   caterpillar([x, z]) { const b = this.beast('caterpillar', [x, this.F.height(x, z), z], { hp: 130, dmg: 0, size: 0.85, speed: 1.3, aggro: 0, reach: 1.6, home: [x, z] }); b.trail = []; return b; }
@@ -107,7 +108,7 @@ export class Sim {
     if (b.hp <= 0) { b.dead = 0.001; b.v = 0; b.path = null; if (b.carry) this.drop(b); this.emit('death', { b, from }); if (b.col === 0) this.stats.lost++; else if (from && from.col === 0) this.stats.kills++; if (b.kind && from?.col === 0) { const val = { spider: 60, ladybird: 20, caterpillar: 16 }[b.kind]; this.src.push({ id: this.src.length, type: 'meat', p: b.p.slice(), amount: val, max: val, value: 5, name: { spider: 'Wolf spider', ladybird: 'Ladybird', caterpillar: 'Caterpillar' }[b.kind], mark: 3, seen: 1, beast: b }); } }
   }
   bite(a, b) { const c = CASTE[a.caste] || a, dmg = (a.dmg || c.dmg) * (0.8 + this.R() * 0.4); a.bite = 1; this.damage(b, dmg, a); }
-  sprayAcid(a, dir, power = 1) { a.spray = 1; const o = [a.p[0] + a.n[0] * 0.5, a.p[1] + a.n[1] * 0.5, a.p[2] + a.n[2] * 0.5]; this.spark('acid', o, { d: dir.slice(), n: 16 }); let hit = 0; const cone = (b) => { if (!this.hostile(a, b)) return; const v = [b.p[0] - o[0], b.p[1] - o[1], b.p[2] - o[2]], d = Math.hypot(...v); if (d > 12 + (b.size || 1)) return; const c = (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / (d || 1); if (c > 0.80 || d < 2.2) { this.damage(b, 15 * power, a, 1); b.slow = 2.5; hit++; } }; for (const b of this.ants) cone(b); for (const b of this.beasts) cone(b); return hit; }
+  sprayAcid(a, dir, power = 1) { a.spray = 1; const o = [a.p[0] + a.n[0] * 0.5, a.p[1] + a.n[1] * 0.5, a.p[2] + a.n[2] * 0.5]; this.spark('acid', o, { d: dir.slice(), n: 44 }); let hit = 0; const cone = (b) => { if (!this.hostile(a, b)) return; const v = [b.p[0] - o[0], b.p[1] - o[1], b.p[2] - o[2]], d = Math.hypot(...v); if (d > 12 + (b.size || 1)) return; const c = (v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / (d || 1); if (c > 0.80 || d < 2.2) { this.damage(b, 15 * power, a, 1); b.slow = 2.5; hit++; } }; for (const b of this.ants) cone(b); for (const b of this.beasts) cone(b); return hit; }
   fight(a, dt) {
     const b = a.target; if (!b || b.dead || (b.gone)) { a.target = null; return false; } const d = dist3(a.p, b.p) - (b.kind ? b.size * 0.75 : 0); if (d > 34 && !a.player) { a.target = null; return false; } const reach = 1.55 * a.size;
     if (a.caste === 'soldier' && a.acid > 0.99 && d > 3 && d < 9 && this.R() < dt * 0.6) { const v = [b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]], l = Math.hypot(...v); this.sprayAcid(a, v.map((q) => q / l), 0.6); a.acid = 0; }
@@ -121,7 +122,7 @@ export class Sim {
   dig(s, n = 1) { if (s.finished) return; s.done = Math.min(s.work, s.done + n); this.stats.dug += n; if (s.done >= s.work) { s.finished = 1; } s.dirty = 1; }
   siteStep(dt) {
     this.digT = (this.digT || 0) - dt; if (this.digT > 0) return; this.digT = 0.35; for (const s of Object.values(this.sites)) { if (!s.dirty) continue; s.dirty = 0; const k = s.done / s.work, e = s.edge.prim, o = e.grow, r0 = s.room.grow; e.grow = Math.max(o, Math.min(1, 0.06 + k / 0.45)); s.room.grow = k > 0.42 ? Math.max(r0, clamp((k - 0.4) / 0.6, 0.12, 1)) : 0; const n = this.w.home; if (s.room.grow !== r0) n.bake(s.room.lo, s.room.hi); if (e.grow !== o) n.bake(e.lo, e.hi); this.rail(n, e); this.emit('dug', { s });
-      if (s.finished) { delete this.sites[s.id]; this.built.add(s.id); const nd = n.nodes[s.id]; nd.floor = this.floorBelow(nd.p); if (s.id === 'granary') this.store += 250; if (s.id === 'nursery2') this.cap += 60; if (s.id === 'winter') this.cap += 100; if (s.id === 'barracks') this.soldierShare = 0.4; this.emit('built', { id: s.id }); } break; }
+      if (s.finished) { delete this.sites[s.id]; this.built.add(s.id); const nd = n.nodes[s.id]; nd.floor = this.floorBelow(nd.p); if (s.id === 'granary') this.store += 250; if (s.id === 'nursery2') this.cap += 60; if (s.id === 'winter') this.cap += 100; if (s.id === 'barracks') { this.soldierShare = 0.4; this.cap += 30; } this.emit('built', { id: s.id }); } break; }
   }
 
   // --- choose work for a home ant
@@ -155,7 +156,7 @@ export class Sim {
       case 'godig': if (!a.job || a.job.finished) { a.job = null; a.st = 'idle'; a.t = 0; break; } if (this.follow(a, dt, sp)) { a.st = 'digging'; a.t = 1.4 + this.R(); a.v = 0; } break;
       case 'digging': a.mandT = 1; a.v = 0; if (this.R() < dt * 5) this.spark('dust', a.p, {}); if (a.t < 0) { if (a.job && !a.job.finished) { this.dig(a.job, 1); a.carry = 'pellet'; } a.job = null; a.st = 'dump'; const g = -0.6 + this.R() * 4.3, d = 5 + this.R() * 9; const x = ENTRANCE.x + Math.cos(g) * d, z = ENTRANCE.z + 5 + Math.abs(Math.sin(g)) * d; if (!this.plan(a, { p: [x, this.F.height(x, z), z] })) a.st = 'idle'; } break;
       case 'dump': if (this.follow(a, dt, sp)) { this.spark('dust', a.p, {}); a.carry = null; a.st = 'idle'; a.t = 0.2; } break;
-      case 'follow': { const L = this.player; if (!a.follow || !L || L.dead) { a.follow = 0; a.st = 'idle'; a.t = 0.5; break; } const d = dist3(a.p, L.p); if (this.under(a.p) !== this.under(L.p) || d > 40) { if (!a.path || a.rp < this.t) { a.rp = this.t + 2; const n = this.under(L.p) ? this.nestAt(L.p) : null; this.plan(a, n ? { nest: n, node: this.near(n, L.p), p: L.p.slice() } : { p: L.p.slice() }); } this.follow(a, dt, sp * 1.75); } else { a.path = null; const r = 3 + a.seed * 8, g = a.seed * 39.7, slot = [L.p[0] + Math.cos(g) * r, L.p[1], L.p[2] + Math.sin(g) * r]; const e = Math.hypot(slot[0] - a.p[0], slot[2] - a.p[2]); if (e > 2.2) this.step(a, slot, dt, clamp(e * 2.2, 3, sp * 1.9), 0); else a.v = 0; } break; }
+      case 'follow': { const L = this.player; if (a.follow && L?.dead) { a.path = null; a.v = 0; break; } if (!a.follow || !L) { a.follow = 0; a.st = 'idle'; a.t = 0.5; break; } const d = dist3(a.p, L.p); if (this.under(a.p) !== this.under(L.p) || d > 40) { if (!a.path || a.rp < this.t) { a.rp = this.t + 2; const n = this.under(L.p) ? this.nestAt(L.p) : null; this.plan(a, n ? { nest: n, node: this.near(n, L.p), p: L.p.slice() } : { p: L.p.slice() }); } this.follow(a, dt, sp * 1.75); } else { a.path = null; const r = 3 + a.seed * 8, g = a.seed * 39.7, slot = [L.p[0] + Math.cos(g) * r, L.p[1], L.p[2] + Math.sin(g) * r]; const e = Math.hypot(slot[0] - a.p[0], slot[2] - a.p[2]); if (e > 2.2) this.step(a, slot, dt, clamp(e * 2.2, 3, sp * 1.9), 0); else a.v = 0; } break; }
       default: a.st = 'idle';
     }
   }
@@ -191,7 +192,7 @@ export class Sim {
     if (this.t > this.nextRaid && this.rivalAlive && !this.raidOn) { this.nextRaid = this.t + 230 + this.R() * 80; this.raid(Math.min(34, 9 + this.raidN * 4)); }
   }
   life(dt) {
-    const home = this.ants.filter((a) => a.col === 0 && !a.dead).length; this.pop = home; this.soldiers = this.ants.filter((a) => a.col === 0 && !a.dead && a.caste === 'soldier').length; this.layT -= dt; const cost = mix(CASTE.worker.cost, CASTE.soldier.cost, this.soldierShare); if (this.layT < 0) { this.layT = home < 40 ? 4.5 : 6; if (this.queen && !this.queen.dead && home + this.brood.length < this.cap && this.food >= cost + 2) { this.food -= cost; this.lay(); } }
+    const home = this.ants.filter((a) => a.col === 0 && !a.dead).length; this.pop = home; this.soldiers = this.ants.filter((a) => a.col === 0 && !a.dead && a.caste === 'soldier').length; this.layT -= dt; const cost = mix(CASTE.worker.cost, CASTE.soldier.cost, this.soldierShare); if (this.layT < 0) { this.layT = home < 40 ? 4.5 : 6; if (this.queen && !this.queen.dead && this.food >= cost + 2) { const guard = this.soldierShare > 0 && this.soldiers + this.brood.filter((b) => b.soldier).length < 6; if (guard || home + this.brood.length < this.cap) { this.food -= cost; const b = this.lay(); if (guard) b.soldier = true; } } }
     const k = this.built.has('nursery2') ? 1.5 : 1; for (const b of this.brood) { b.t += dt * k * (1 + b.fed * 0.8); if (b.t > BROOD[b.stage]) { b.t = 0; b.fed = 0; if (b.stage === 'egg') b.stage = 'larva'; else if (b.stage === 'larva') b.stage = 'pupa'; else { b.gone = 1; const a = this.spawn(0, b.soldier ? 'soldier' : 'worker', b.p); a.at = 'nursery'; a.t = 1.5; a.pale = 1; this.stats.born++; this.emit('born', { a }); } } } if (this.brood.some((b) => b.gone)) this.brood = this.brood.filter((b) => !b.gone);
     const riv = this.ants.filter((a) => a.col === 1 && !a.dead).length; this.rlayT -= dt; if (this.rivalAlive && this.rlayT < 0) { this.rlayT = 7; if (riv < this.rivalStrength + this.t / 40 && riv < 84) this.rivalSpawn(); }
   }

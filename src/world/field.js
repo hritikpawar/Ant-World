@@ -31,11 +31,11 @@ export class Field {
     this.colliders.push(c); c.id = this.colliders.length; const s = this.cell; for (let i = Math.floor((c.lo[0] - 2) / s); i <= Math.floor((c.hi[0] + 2) / s); i++) for (let j = Math.floor((c.lo[2] - 2) / s); j <= Math.floor((c.hi[2] + 2) / s); j++) { const k = i * 4096 + j; let l = this.hash.get(k); if (!l) this.hash.set(k, (l = [])); l.push(c); }
     return c;
   }
-  // mode 0: everything; 1: skip thin stems (used by colony ants, which walk around them)
+  // mode 0: everything; 1: skip thin stems (used by colony ants, which walk around them); 2: ground and large solid things only (camera)
   ground(x, y, z) { for (const n of this.nests) if (n.inside(x, y, z)) return n.sample(x, y, z); return (y - this.height(x, z)) * 0.93; }
   sdf(x, y, z, mode = 0) {
     let d = this.ground(x, y, z); const l = this.hash.get(Math.floor(x / this.cell) * 4096 + Math.floor(z / this.cell));
-    if (l) for (let i = 0; i < l.length; i++) { const c = l[i]; if ((mode === 1 && c.thin) || c.off || x < c.lo[0] - 1.5 || x > c.hi[0] + 1.5 || y < c.lo[1] - 1.5 || y > c.hi[1] + 1.5 || z < c.lo[2] - 1.5 || z > c.hi[2] + 1.5) continue; const q = c.d(x, y, z); if (q < d) d = c.k ? smin(d, q, c.k) : q; }
+    if (l) for (let i = 0; i < l.length; i++) { const c = l[i]; if ((mode === 1 && c.thin) || (mode === 2 && !c.big) || c.off || x < c.lo[0] - 1.5 || x > c.hi[0] + 1.5 || y < c.lo[1] - 1.5 || y > c.hi[1] + 1.5 || z < c.lo[2] - 1.5 || z > c.hi[2] + 1.5) continue; const q = c.d(x, y, z); if (q < d) d = c.k ? smin(d, q, c.k) : q; }
     return d;
   }
   grad(x, y, z, out, mode = 0, e = 0.2) { // tetrahedral 4-tap gradient
@@ -115,7 +115,7 @@ export class Nest {
 
 // ---- collider factories
 const qinv = (q, x, y, z) => { const [a, b, c, w] = [-q[0], -q[1], -q[2], q[3]]; const tx = 2 * (b * z - c * y), ty = 2 * (c * x - a * z), tz = 2 * (a * y - b * x); return [x + w * tx + b * tz - c * ty, y + w * ty + c * tx - a * tz, z + w * tz + a * ty - b * tx]; };
-export const colEllipsoid = (p, q, r, extra = {}) => { const R = Math.max(...r); return { lo: p.map((v) => v - R), hi: p.map((v) => v + R), d: (x, y, z) => { const l = qinv(q, x - p[0], y - p[1], z - p[2]); return ellipsoid(l[0], l[1], l[2], r[0], r[1], r[2]); }, k: 0.5, ...extra }; };
+export const colEllipsoid = (p, q, r, extra = {}) => { const R = Math.max(...r); return { big: R > 1.7, lo: p.map((v) => v - R), hi: p.map((v) => v + R), d: (x, y, z) => { const l = qinv(q, x - p[0], y - p[1], z - p[2]); return ellipsoid(l[0], l[1], l[2], r[0], r[1], r[2]); }, k: 0.5, ...extra }; };
 export const colCapsule = (a, b, ra, rb, extra = {}) => ({ lo: [0, 1, 2].map((i) => Math.min(a[i], b[i]) - Math.max(ra, rb)), hi: [0, 1, 2].map((i) => Math.max(a[i], b[i]) + Math.max(ra, rb)), d: (x, y, z) => capsule(x, y, z, a, b, ra, rb), k: 0.35, ...extra });
 export const colChain = (pts, r0, r1, extra = {}) => { const n = pts.length - 1, R = Math.max(r0, r1); return { lo: [0, 1, 2].map((i) => Math.min(...pts.map((p) => p[i])) - R), hi: [0, 1, 2].map((i) => Math.max(...pts.map((p) => p[i])) + R), d: (x, y, z) => { let d = 1e3; for (let i = 0; i < n; i++) d = Math.min(d, capsule(x, y, z, pts[i], pts[i + 1], mix(r0, r1, i / n), mix(r0, r1, (i + 1) / n))); return d; }, k: 0.35, ...extra }; };
 // curved leaf sheet: surf(u,v)->y in local space, inside(u,v)->signed distance to outline (positive inside)

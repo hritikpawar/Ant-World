@@ -10,3 +10,5 @@ test('the colony feeds itself, grows and digs out every chamber', () => {
   let off = 0; for (const a of S.ants) if (!a.dead && Math.abs(S.F.sdf(...a.p, 1)) > 1.3) off++; console.log('off surface', off, '/', S.ants.length); assert.ok(off < S.ants.length * 0.12);
 });
 test('a raid is fought and resolved; the rival queen can fall', () => { const S = mk(); S.focus = [0, 2, 20]; for (let i = 0; i < 22; i++) S.spawn(0, 'soldier', S.spot(S.w.home, 'hall')); S.raid(12); run(S, 150); console.log('raid', S.raidOn, 'kills', S.stats.kills, 'lost', S.stats.lost); assert.ok(S.stats.kills > 4); S.damage(S.rqueen, 1e4, S.ants[1]); run(S, 1); assert.ok(!S.rivalAlive); });
+
+test('a full colony can still raise soldiers once the barracks is dug', () => { const S = mk(); S.focus = [0, 2, 20]; for (let i = 0; i < 40; i++) S.spawn(0, 'worker', S.spot(S.w.home, 'hall')); S.food = 100; assert.equal(S.order('barracks'), null); const s = S.sites.barracks; S.dig(s, s.work); S.tick(1 / 30); assert.ok(S.built.has('barracks')); S.cap = 50; S.food = 110; run(S, 110); assert.ok(S.soldiers >= 4, 'soldiers ' + S.soldiers); });

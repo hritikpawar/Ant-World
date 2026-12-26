@@ -90,6 +90,7 @@ export class CritterRenderer {
       const id = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); id.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aId', id); g.instanceCount = 0;
       const m = new THREE.Mesh(g, this.mat.body); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = this.mat.depth; this.group.add(m); this.lods.push({ m, id, n: 0 });
     }
+    if (this.lods.length > 1) { this.lods[0].m.castShadow = false; const L = this.lods[1]; L.m.onBeforeShadow = () => { L.m.geometry.instanceCount = L.sh || 0; }; L.m.onAfterShadow = () => { L.m.geometry.instanceCount = L.n; }; }
     if (file.m.hair) {
       this.hair = []; const { root, dir } = file.m.hair, H = root.length / 4; const mk = (count, segs) => {
         const vn = segs * 2 + 1, R = new Float32Array(count * vn * 4), D = new Float32Array(count * vn * 4), T = new Float32Array(count * vn * 2), I = new Uint32Array(count * (segs * 2 - 1) * 3); let k = 0;
@@ -101,10 +102,12 @@ export class CritterRenderer {
     }
     this.lodBias = 1;
   }
-  begin() { for (const l of this.lods) l.n = 0; if (this.hair) for (const h of this.hair) h.n = 0; }
-  add(row, dist) {
-    const d = dist * this.lodBias, r = this.ranges; let i = 0; while (i < this.lods.length - 1 && d > r[i]) i++; const L = this.lods[i]; L.id.array[L.n++] = row;
-    if (this.hair) { if (d < r[0] * 0.62) { const h = this.hair[0]; h.id.array[h.n++] = row; } else if (d < r[0] * 2) { const h = this.hair[1]; h.id.array[h.n++] = row; } }
+  begin() { for (const l of this.lods) l.n = 0; if (this.hair) for (const h of this.hair) h.n = 0; this.q = []; }
+  add(row, dist) { this.q.push([row, dist * this.lodBias]); }
+  end() { // nearest first, with a budget for the full-detail meshes; full-detail animals cast the next LOD's shadow
+    const r = this.ranges, Q = this.q.sort((a, b) => a[1] - b[1]), top = this.cap || 12; const near = [];
+    Q.forEach(([row, d], k) => { let i = 0; while (i < this.lods.length - 1 && d > r[i]) i++; if (k >= top && i === 0 && this.lods.length > 1) i = 1; const L = this.lods[i]; L.id.array[L.n++] = row; if (i === 0) near.push(row); if (this.hair) { const h = d < r[0] * 0.62 && k < top * 0.6 ? this.hair[0] : d < r[0] * 2 && k < top * 3 ? this.hair[1] : null; if (h) h.id.array[h.n++] = row; } });
+    if (this.lods.length > 1) { const L = this.lods[1]; let n = L.n; for (const row of near) if (n < this.max) L.id.array[n++] = row; L.sh = n; }
+    this.lods.forEach((l, i) => { l.m.geometry.instanceCount = l.n; l.m.visible = l.n > 0 || (i === 1 && l.sh > 0); l.id.needsUpdate = true; }); for (const l of this.hair || []) { l.m.geometry.instanceCount = l.n; l.m.visible = l.n > 0; l.id.needsUpdate = true; } this.tex.needsUpdate = true;
   }
-  end() { for (const l of [...this.lods, ...(this.hair || [])]) { l.m.geometry.instanceCount = l.n; l.m.visible = l.n > 0; l.id.needsUpdate = true; } this.tex.needsUpdate = true; }
 }

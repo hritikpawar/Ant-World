@@ -27,6 +27,7 @@ h1, h2 { font: 400 1em var(--head); text-wrap: balance; }
 
 /* hud */
 .hud { position: absolute; inset: 0; padding: max(20px, env(safe-area-inset-top)) max(26px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left)); transition: opacity .4s; }
+.hud::before { content: ''; position: absolute; inset: 0 0 auto; height: 170px; background: linear-gradient(rgba(12, 8, 4, .55), transparent); }
 .goal { position: absolute; top: 22px; left: 28px; max-width: min(23em, 56vw); }
 .goal small { color: var(--amber); font-size: 15px; }
 .goal h2 { font-size: clamp(20px, 1.900vw, 25px); line-height: 1.2; margin: 1px 0 4px; }
@@ -49,6 +50,7 @@ kbd { font: 700 13px/1 var(--body); color: var(--cream); display: inline-block; 
 .ring::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #1d130b; }
 .ring span { position: relative; }
 .toast { position: absolute; left: 50%; top: 15%; transform: translateX(-50%); font-size: 19px; text-align: center; max-width: min(34em, 86vw); opacity: 0; transition: opacity .35s; text-wrap: balance; }
+.toast.low { top: auto; bottom: 28px; }
 .caption { position: absolute; left: 50%; bottom: 8.500%; transform: translateX(-50%); width: min(38em, 82vw); text-align: center; font: 500 clamp(18px, 1.550vw, 22px)/1.35 var(--body); opacity: 0; transition: opacity .6s; text-wrap: balance; }
 .banner { position: absolute; left: 0; right: 0; top: 31%; text-align: center; opacity: 0; transition: opacity .7s; padding: 0 20px; }
 .banner h2 { font-size: clamp(36px, 5.400vw, 76px); line-height: 1.05; }
@@ -67,10 +69,11 @@ kbd { font: 700 13px/1 var(--body); color: var(--cream); display: inline-block; 
 button.lab { background: rgba(20, 13, 7, .72); border: 1px dashed rgba(242, 179, 92, .65); border-radius: 8px; padding: 9px 15px 8px; transition: background .15s, border-color .15s; }
 button.lab:hover:not(:disabled) { background: var(--amber); color: var(--ink); text-shadow: none; border-style: solid; } button.lab:hover:not(:disabled) span { color: var(--ink); }
 button.lab:disabled { cursor: default; border-color: rgba(245, 236, 219, .25); } button.lab:disabled b { color: var(--soft); }
-.side { position: absolute; right: 28px; bottom: 26px; width: 262px; font-size: 16px; }
+.side { position: absolute; right: 0; top: 0; bottom: 0; padding: 26px 28px 26px 60px; width: 330px; font-size: 16px; display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(90deg, transparent, rgba(14, 9, 4, .72) 45%); }
+button.lab.want { border: 1px solid var(--amber); box-shadow: 0 0 0 4px rgba(242, 179, 92, .22); }
 .side dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; } .side dt { color: var(--soft); } .side dd { font-variant-numeric: tabular-nums; margin: 0; text-align: right; }
 .seg { display: flex; gap: 16px; margin: 3px 0 14px; } .seg button { color: var(--soft); padding: 5px 0; border-bottom: 2px solid transparent; } .seg button.on { color: var(--cream); border-color: var(--amber); }
-.back { position: absolute; left: 28px; bottom: 26px; font: 400 20px var(--head); padding: 8px 0; }
+.back { position: absolute; left: 28px; top: 20px; font: 400 20px var(--head); padding: 8px 0; }
 
 /* panels */
 .panel { position: absolute; inset: 0; background: rgba(14, 9, 4, .66); pointer-events: auto; display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 560px); gap: clamp(24px, 6vw, 90px); align-content: center; justify-content: center; padding: 24px; overflow: auto; }
