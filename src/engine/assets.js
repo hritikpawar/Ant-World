@@ -5,7 +5,7 @@ import { unpack } from './pack.js';
 const BASE = (globalThis.__ANT_ASSETS__ && null) || './assets/';
 const embedded = () => globalThis.__ANT_ASSETS__;
 function b64(s) { const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a.buffer; }
-export async function bytes(name) { const e = embedded(); if (e) return b64(e[name]); const r = await fetch(BASE + name); if (!r.ok) throw new Error('Missing asset ' + name); return r.arrayBuffer(); }
+export async function bytes(name) { const e = embedded(); if (e) return b64(e[name]); if (globalThis.__ANT_WRAP__ && /\.(bin|exr)$/.test(name)) { const w = await fetch(BASE + name + '.json'); if (!w.ok) throw new Error('Missing asset ' + name); return b64(await w.json()); } const r = await fetch(BASE + name); if (!r.ok) throw new Error('Missing asset ' + name); return r.arrayBuffer(); }
 export async function bin(name) { return unpack(await bytes(name)); }
 export async function image(name) { const b = new Blob([await bytes(name)], { type: name.endsWith('jpg') ? 'image/jpeg' : 'image/webp' }); return createImageBitmap(b, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }); }
 export async function tex(name, srgb, aniso = 8) { const im = await image(name); const t = new THREE.Texture(im); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t; }

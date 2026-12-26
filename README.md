@@ -17,7 +17,7 @@ Open the address it prints. You need a browser with WebGL 2 and hardware acceler
 npm run build
 ```
 
-This writes a static site to `dist/`. Serve that folder from any web host. Opening `dist/index.html` straight from disk does not work, because browsers block module and asset loading from `file://`.
+This writes a static site to `dist/`. Serve that folder from any web host. If the host refuses `.bin` or `.exr` files, use `npm run build:page` instead. Opening `dist/index.html` straight from disk does not work, because browsers block module and asset loading from `file://`.
 
 ## Controls
 
