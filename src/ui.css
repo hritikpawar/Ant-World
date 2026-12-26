@@ -76,7 +76,7 @@ button.lab.want { border: 1px solid var(--amber); box-shadow: 0 0 0 4px rgba(242
 .back { position: absolute; left: 28px; top: 20px; font: 400 20px var(--head); padding: 8px 0; }
 
 /* panels */
-.panel { position: absolute; inset: 0; background: rgba(14, 9, 4, .66); pointer-events: auto; display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 560px); gap: clamp(24px, 6vw, 90px); align-content: center; justify-content: center; padding: 24px; overflow: auto; }
+.panel { position: absolute; inset: 0; background: rgba(14, 9, 4, .66); pointer-events: auto; display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 560px); gap: clamp(24px, 6vw, 90px); align-content: safe center; justify-content: center; padding: 24px; overflow: auto; touch-action: pan-y; }
 .panel h2 { font-size: clamp(34px, 4vw, 52px); line-height: 1.05; margin-bottom: 14px; }
 .panel h3 { font: 400 20px var(--head); margin-bottom: 6px; }
 .ctl { display: grid; grid-template-columns: max-content 1fr; gap: 7px 16px; align-items: baseline; color: var(--soft); }
@@ -93,5 +93,9 @@ input[type=range] { width: 100%; accent-color: var(--amber); pointer-events: aut
 .pads button:active { background: rgba(242, 179, 92, .5); }
 .istouch .keys, .istouch .bars { display: none; }
 .istouch .bars { display: grid; bottom: auto; top: 128px; width: 130px; } .istouch .prompt { bottom: 40%; } .istouch .caption { bottom: 25%; }
-@media (max-width: 760px) { .panel { grid-template-columns: minmax(0, 1fr); align-content: start; } .goal p { font-size: 15px; } .nums { gap: 16px; } .nums b { font-size: 20px; } .side { width: 200px; } .keys { display: none; } .toast { top: 24%; } }
+.tops { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 10px; } .tops button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: rgba(20, 13, 7, .45); border: 1px solid rgba(245, 236, 219, .3); font-size: 15px; }
+.istouch .ctl, .istouch .back kbd { display: none; }
+@media (max-height: 560px), (max-width: 760px) { .lab b { font-size: 14px; } .lab span { font-size: 13px; } button.lab { padding: 4px 8px 3px; } .side { width: 210px; padding: 14px 16px 14px 40px; font-size: 14px; } .side dl { gap: 0 10px; } .side .minor { display: none; } .goal { max-width: 36vw; } .goal p { font-size: 14px; } .istouch .bars { top: 118px; } .touch .stick { bottom: 24px; } .toast { max-width: 60vw; font-size: 16px; } .toast.low { bottom: 6px; } .caption { font-size: 15px; max-width: 46vw; } .istouch .caption { bottom: 12px; } }
+@media (max-width: 760px) and (orientation: portrait) { .istouch .bars { top: 158px; } .toast.low { bottom: 122px; max-width: 88vw; } .tops { top: auto; bottom: 200px; } .istouch .caption { bottom: 260px; max-width: 88vw; } .goal { max-width: 58vw; } .emp .side { left: 0; width: auto; top: auto; height: auto; padding: 30px 20px 14px; background: linear-gradient(transparent, rgba(14, 9, 4, .8) 30%); } .pads { grid-template-columns: repeat(3, 58px); gap: 8px; right: 12px; } .pads button { width: 58px; height: 58px; font-size: 14px; } .stick { left: 14px; } }
+@media (max-width: 760px) { .panel { grid-template-columns: minmax(0, 1fr); align-content: start; } .goal p { font-size: 15px; } .nums { gap: 16px; } .nums b { font-size: 20px; } .keys { display: none; } .toast { top: 24%; } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: .01s !important; } }

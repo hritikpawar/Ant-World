@@ -56,7 +56,7 @@ export class Sim {
     const H = this.w.home.nodes, R = this.rivalNest = this.w.rival; this.queen = this.spawn(0, 'queen', H.queen.floor, { st: 'queen' }); this.F.project(this.queen.p, this.queen.n, 1, 6);
     for (let i = 0; i < workers; i++) { const r = ['hall', 'nursery', 'queen'][i % 3]; const a = this.spawn(0, 'worker', this.spot(this.w.home, r)); a.at = r; a.t = this.R() * 6; }
     this.rqueen = this.spawn(1, 'queen', R.nodes.queen.floor, { st: 'queen', hp: 900, max: 900, dmg: 15 }); for (let i = 0; i < 24; i++) this.rivalSpawn(); for (let i = 0; i < 9; i++) this.lay(i % 3 === 0 ? 'larva' : i % 3 === 1 ? 'pupa' : 'egg'); this.addAphids();
-    const sp = POI.spider; this.beast('spider', [sp.x, this.F.height(sp.x, sp.z), sp.z], { hp: 780, dmg: 30, size: 3.1, speed: 11, aggro: 25, reach: 5.2, home: [sp.x, sp.z] }); this.ladybird();
+    const sp = POI.spider; this.beast('spider', [sp.x, this.F.height(sp.x, sp.z), sp.z], { hp: 1500, dmg: 30, size: 3.1, speed: 11, aggro: 25, reach: 5.2, home: [sp.x, sp.z] }); this.ladybird();
     this.caterpillar([-20, 52]); this.caterpillar([74, 8]);
   }
   ladybird() { const ap = POI.aphids; return this.beast('ladybird', [ap.x + 13, this.F.height(ap.x + 13, ap.z + 8), ap.z + 8], { hp: 170, dmg: 6, size: 2.5, speed: 4.2, aggro: 0, reach: 2.8, home: [ap.x, ap.z] }); }
