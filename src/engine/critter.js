@@ -60,10 +60,10 @@ export function critterMaterials(opts) {
   const hips = [], segs = [];
   for (let i = 0; i < nleg; i++) { const l = i >> 1, s = i & 1 ? -1 : 1, h = rig.hips[l]; hips.push(new THREE.Vector3(h[0] * s, h[1], h[2])); segs.push(new THREE.Vector3(...rig.seg[l])); }
   const v3 = (a) => ({ value: new THREE.Vector3(...a) });
-  const uniforms = { tCrit: { value: tex }, tChitin: { value: chitin }, uSpec: { value: new THREE.Vector3(...(opts.spec || [1, 1, 1])) }, uPat: { value: new THREE.Vector4(...(opts.pat || [0, 0, 0, 0])) }, rHead: v3(rig.head), rPet: v3(rig.petiole), rGas: v3(rig.gaster), rMand: v3(rig.mand), rScape: v3(rig.scape), rAnt: { value: new THREE.Vector2(rig.scapeLen, rig.funLen) }, rHip: { value: hips }, rSeg: { value: segs }, rBend: { value: opts.bend || 1.1 }, uHairW: { value: 0.0007 } };
+  const uniforms = { tCrit: { value: tex }, tChitin: { value: chitin }, uSpec: { value: new THREE.Vector3(...(opts.spec || [1, 1, 1])) }, uPat: { value: new THREE.Vector4(...(opts.pat || [0, 0, 0, 0])) }, rHead: v3(rig.head), rPet: v3(rig.petiole), rGas: v3(rig.gaster), rMand: v3(rig.mand), rScape: v3(rig.scape), rAnt: { value: new THREE.Vector2(rig.scapeLen, rig.funLen) }, rHip: { value: hips }, rSeg: { value: segs }, rBend: { value: opts.bend || 1.1 }, uHairW: { value: 0.00042 } };
   const N = `#define NLEG ${nleg}\n`;
   const po = {
-    key: 'crit' + nleg + (opts.name || ''), uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p, fHead: F_HEAD,
+    solid: 1, key: 'crit' + nleg + (opts.name || ''), uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p, fHead: F_HEAD,
     fColor: /* glsl */`{ float sp=vMask.a; vec3 col=mix(vColA,vColB,vMask.r); float mem=smoothstep(.12,.45,sp)*(1.-step(.7,sp)); col=mix(col,vec3(.42,.27,.13)*(.5+vColB),mem*.55); ${extraColor}
        float fine=texture2D(tChitin,vLoc.xy*3.1+vLoc.zz*2.3).z; col*=mix(.72,1.28,fine); gEye=step(.75,sp); col=mix(col,vec3(.010,.008,.007),gEye); gAO=vMask.g; diffuseColor.rgb=col; gTrans=${sss.toFixed(2)}*vMask.r*(1.-gEye)*.6; gTransC=vColB*vec3(1.6,1.1,.7); }`,
     fRough: `roughnessFactor=mix(vMask.b+${rough.toFixed(2)},.09,gEye); roughnessFactor*=mix(1.,.55,vWet);`,
@@ -73,8 +73,8 @@ export function critterMaterials(opts) {
   };
   const body = patch(new THREE.MeshPhysicalMaterial({ roughness: 0.4, metalness: 0, clearcoat: opts.clearcoat ?? 0.55, clearcoatRoughness: 0.28, envMapIntensity: 1 }), po);
   const hair = patch(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), {
-    key: 'hair' + nleg + (opts.name || ''), uniforms: { ...uniforms, uHairC: { value: new THREE.Color(...hairColor) } }, vHead: N + HAIR_HEAD, vNormalFull: HAIR.n, vPosFull: HAIR.p, fHead: F_HEAD + 'varying float vT; varying float vTone; uniform vec3 uHairC;',
-    fColor: `diffuseColor.rgb=uHairC*mix(.35,1.25,vTone)*mix(.45,1.15,vT); gTrans=.95; gTransC=uHairC*1.5; gAO=mix(.55,1.,vT);`,
+    solid: 1, key: 'hair' + nleg + (opts.name || ''), uniforms: { ...uniforms, uHairC: { value: new THREE.Color(...hairColor) } }, vHead: N + HAIR_HEAD, vNormalFull: HAIR.n, vPosFull: HAIR.p, fHead: F_HEAD + 'varying float vT; varying float vTone; uniform vec3 uHairC;',
+    fColor: `diffuseColor.rgb=uHairC*mix(.35,1.25,vTone)*mix(.45,1.15,vT); gTrans=.6; gTransC=uHairC*1.3; gAO=mix(.35,.95,vT);`,
   });
   const depth = depthOf({ key: 'critd' + nleg, uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p });
   return { body, hair, depth, uniforms };

@@ -6,6 +6,7 @@ import { G, patch } from '../engine/shading.js';
 
 const toHalf = THREE.DataUtils.toHalfFloat;
 const SOIL = {
+  solid: 1,
   vHead: 'attribute float aAO; varying float vAO; varying vec3 vWN;', vPos: 'vAO=aAO; vWN=normalize(mat3(modelMatrix)*objectNormal);',
   fHead: /* glsl */`varying float vAO; varying vec3 vWN; uniform sampler2D tSoilC,tSoilN; 
   vec3 triW(vec3 n){ vec3 w=pow(abs(n),vec3(5.)); return w/(w.x+w.y+w.z); }
@@ -16,8 +17,8 @@ const SOIL = {
     vec4 c1=tri4(tSoilC,p,w,.078), c2=tri4(tSoilC,p.zyx+7.3,w.zyx,.21); vec4 n1=tri4(tSoilN,p,w,.078);
     vec3 c=c1.rgb*(.55+.9*c2.g*2.2); c=mix(c,c2.rgb*1.15,.28); float cav=n1.b; 
     // strata: humus -> loam -> ochre clay
-    float y=p.y+cl2*5.-2.5; vec3 st=mix(vec3(1.05,.98,.88),vec3(1.32,1.02,.74),smoothstep(-3.,-13.,y)); st=mix(st,vec3(1.42,.98,.66),smoothstep(-17.,-26.,y)); st=mix(st,vec3(1.05,.92,.80),smoothstep(-29.,-37.,y));
-    c*=mix(vec3(1.),st,under); 
+    float y=p.y+cl2*5.-2.5; vec3 st=mix(vec3(1.12,1.04,.96),vec3(1.40,1.18,.96),smoothstep(-3.,-13.,y)); st=mix(st,vec3(1.62,1.24,.94),smoothstep(-17.,-26.,y)); st=mix(st,vec3(1.34,1.20,1.06),smoothstep(-29.,-37.,y));
+    c*=mix(vec3(1.),st,under); c=mix(c,vec3(dot(c,vec3(.35,.5,.15))),.28*under); 
     float moss=(1.-under)*smoothstep(.50,.72,cl*.62+cl2*.45)*smoothstep(.55,.9,n.y); c=mix(c,vec3(.075,.105,.028)*(.5+1.3*c1.g*2.),moss*.62);
     sWet=smoothstep(1.6,.0,p.y-(${WORLD.water.level.toFixed(2)}))*(1.-under)*step(length(p.xz-vec2(${WORLD.water.x}.,${WORLD.water.z}.)),70.); c*=1.-.55*sWet;
     sN=triNrm(p,n,w,.078,1.15); sN=triNrm(p*1.,sN,w,.31,.55); gAO=ao*mix(1.,cav,.75); return c*mix(.72,1.18,cl); }`,

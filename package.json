@@ -12,6 +12,8 @@
     "test": "node --test 'test/*.test.js'"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans": "^6.0.0",
+    "@fontsource/marcellus": "^6.0.0",
     "three": "^0.170.0"
   },
   "devDependencies": {

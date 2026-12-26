@@ -40,7 +40,7 @@ export class ItemSet { // small instanced things rebuilt every frame
   end() { this.m.count = this.n; this.m.visible = this.n > 0; this.m.instanceMatrix.needsUpdate = true; this.c.needsUpdate = true; }
 }
 
-const ITEM = { vHead: 'attribute vec4 aMask; attribute vec4 aI; varying vec4 vM; varying vec4 vI; varying vec3 vL;', vPos: 'vM=aMask; vI=aI; vL=position;', fHead: 'varying vec4 vM; varying vec4 vI; varying vec3 vL;' };
+const ITEM = { solid: 1, vHead: 'attribute vec4 aMask; attribute vec4 aI; varying vec4 vM; varying vec4 vI; varying vec3 vL;', vPos: 'vM=aMask; vI=aI; vL=position;', fHead: 'varying vec4 vM; varying vec4 vI; varying vec3 vL;' };
 export class Actors {
   constructor(stage, sim) {
     const B = stage.bins, ch = stage.tex.chitin; this.stage = stage; this.sim = sim; this.group = new THREE.Group(); stage.scene.add(this.group); const mk = (n, max) => { const r = new CritterRenderer(B[n], max, { chitin: ch, name: n, ...CRITTERS[n] }); r.lodBias = stage.q.lod; this.group.add(r.group); return r; };
