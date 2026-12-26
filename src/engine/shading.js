@@ -3,7 +3,7 @@
 //  - warm chamber lights underground, thin-surface translucency, aerial haze
 import * as THREE from 'three';
 
-export const MAX_CAVE = 6;
+export const MAX_CAVE = 8;
 const black = new THREE.DataTexture(new Float32Array([0]), 1, 1, THREE.RedFormat, THREE.FloatType); black.needsUpdate = true;
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
 
@@ -13,10 +13,10 @@ export const G = {
   tGobo: { value: white }, uSunDir: { value: new THREE.Vector3(0.5, 0.6, 0.4).normalize() }, uGobo: { value: 1 },
   uCaveP: { value: Array.from({ length: MAX_CAVE }, () => new THREE.Vector4(0, -999, 0, 1)) },
   uCaveC: { value: Array.from({ length: MAX_CAVE }, () => new THREE.Vector3()) },
-  uCaveAmb: { value: new THREE.Vector3(0.085, 0.05, 0.028) },
-  uUnder: { value: 0 }, uFogD: { value: 0.0042 }, uFogA: { value: new THREE.Color(0.30, 0.37, 0.36) }, uFogB: { value: new THREE.Color(1.5, 1.15, 0.72) },
+  uCaveAmb: { value: new THREE.Vector3(0.62, 0.40, 0.23) },
+  uUnder: { value: 0 }, uFogD: { value: 0.0036 }, uFogA: { value: new THREE.Color(0.20, 0.27, 0.25) }, uFogB: { value: new THREE.Color(0.95, 0.76, 0.48) },
   uWind: { value: new THREE.Vector4(1, 0.25, 1, 0) }, uHero: { value: new THREE.Vector4(0, -999, 0, 1) },
-  uClip: { value: new THREE.Vector4(0, 0, 0, 0) }, // cross-section plane (n.xyz,d); n=0 disables
+  uCut: { value: 0 }, tCut: { value: black }, uCutXf: { value: new THREE.Vector4(0, 0, 1, 1) }, // curved cut-away surface z=f(x,y) for the empire view
 };
 
 export const GLSL_COMMON = /* glsl */`
@@ -31,7 +31,8 @@ float canopy(vec3 p){
 
 const FRAG_HEAD = /* glsl */`
 varying vec3 vWPos; ${GLSL_COMMON}
-uniform vec4 uCaveP[${MAX_CAVE}]; uniform vec3 uCaveC[${MAX_CAVE}]; uniform vec3 uCaveAmb; uniform float uUnder; uniform float uFogD; uniform vec3 uFogA; uniform vec3 uFogB; uniform vec4 uClip;
+uniform vec4 uCaveP[${MAX_CAVE}]; uniform vec3 uCaveC[${MAX_CAVE}]; uniform vec3 uCaveAmb; uniform float uUnder; uniform float uFogD; uniform vec3 uFogA; uniform vec3 uFogB; uniform float uCut; uniform highp sampler2D tCut; uniform vec4 uCutXf;
+float cutZ(vec3 p){ return texture2D(tCut,clamp((p.xy-uCutXf.xy)*uCutXf.zw,.004,.996)).r; }
 float gTrans=0.; vec3 gTransC=vec3(1.); float gAO=1.; float gSky=1.; float gEmitCave=1.;
 float skyVis(vec3 p){ float d=groundH(p.xz)-p.y; return d>0.? exp(-d*1.1) : mix(.62,1.,smoothstep(0.,9.,-d)); }
 `;
@@ -57,7 +58,7 @@ export function patch(mat, o = {}) {
       vec4 worldPosition=vec4(vWPos,1.);
       #endif`);
     f = f.replace('#include <common>', `#include <common>\n${FRAG_HEAD}\n${o.fHead || ''}`);
-    f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if(uClip.w>-9000. && dot(uClip.xyz,uClip.xyz)>.5 && dot(vWPos,uClip.xyz)>uClip.w) { ${o.noClip ? '' : 'discard;'} }\n${o.fStart || ''}`);
+    f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if(uCut>.5 && vWPos.z>cutZ(vWPos)) { ${o.noClip ? '' : 'discard;'} }\n${o.fStart || ''}`);
     if (o.fColor) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${o.fColor}`);
     if (o.fRough) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.fRough}`);
     if (o.fNormal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.fNormal}`);
@@ -76,7 +77,7 @@ export function patch(mat, o = {}) {
         vec3 wn=normalize(mix(geometryNormal,(viewMatrix*vec4(cl.direction,0.)).xyz,.25)); cl.direction=normalize((viewMatrix*vec4(cl.direction,0.)).xyz);
         RE_Direct(cl,geometryPosition,wn,geometryViewDir,geometryClearcoatNormal,material,reflectedLight); if(gTrans>0.) thinLight(cl,geometryNormal,geometryViewDir,reflectedLight);} }`);
     f = f.replace('#include <aomap_fragment>', `#include <aomap_fragment>
-      reflectedLight.indirectDiffuse*=gSky*gAO; reflectedLight.indirectSpecular*=gSky*mix(gAO,1.,.3);
+      reflectedLight.indirectDiffuse*=gSky*gAO*vec3(1.14,1.02,.80); reflectedLight.indirectSpecular*=gSky*mix(gAO,1.,.3);
       reflectedLight.indirectDiffuse+=uCaveAmb*(1.-gSky)*gAO*gAO*diffuseColor.rgb*gEmitCave; ${o.fLit || ''}`);
     f = f.replace('#include <opaque_fragment>', `${o.fOut || ''}\n#include <opaque_fragment>`);
     f = f.replace('#include <fog_fragment>', `{ vec3 fd=vWPos-cameraPosition; float fl=length(fd); fd/=fl; float s=pow(saturate(dot(fd,uSunDir)*.5+.5),5.);

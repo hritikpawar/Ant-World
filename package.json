@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "assets": "node tools/build-assets.mjs && python3 tools/textures.py",
-    "test": "node --test test/"
+    "test": "node --test 'test/*.test.js'"
   },
   "dependencies": {
     "three": "^0.170.0"

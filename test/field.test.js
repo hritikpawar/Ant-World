@@ -1,0 +1,9 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { buildWorld, ENTRANCE } from '../src/world/layout.js';
+let t = Date.now(); const W = buildWorld(); console.log('layout', Date.now() - t, 'ms', Object.entries(W.L).map(([k, v]) => k + ':' + (v.length ?? '')).join(' ')); t = Date.now(); W.home.bake(); W.rival.bake(); console.log('bake', Date.now() - t, 'ms', W.home.dim, W.rival.dim, 'dirty', W.home.dirty.size + W.rival.dirty.size);
+t = Date.now(); let v = 0, q = 0; for (const n of [W.home, W.rival]) for (const id of n.dirty) { const m = n.meshChunk(id); if (m) { v += m.idx.length / 3; q++; } } console.log('mesh', Date.now() - t, 'ms', q, 'chunks', v, 'tris');
+test('rooms are hollow, soil is solid', () => { for (const r of ['hall', 'queen', 'nursery']) assert.ok(W.F.sdf(...W.home.nodes[r].p) > 0.5, r); assert.ok(W.F.sdf(28, -30, 28) < -0.5); });
+test('entrance is open to the sky', () => { const e = W.home.nodes.out.p; assert.ok(W.F.sdf(...e) > 0.3); assert.ok(W.F.sdf(e[0], e[1] + 4, e[2] + 1) > 1); });
+test('every route is walkable end to end', () => { for (const [n, to] of [[W.home, ['queen', 'nursery', 'hall']], [W.rival, ['queen', 'nursery', 'guard']]]) for (const r of to) { const p = n.route('out', r); assert.ok(p, r); for (const w of p) assert.ok(W.F.sdf(...w) > 0.4, `${n.name} ${r} blocked at ${w.map((a) => a.toFixed(1))} d=${W.F.sdf(...w).toFixed(2)}`); } });
+test('projection lands on the surface', () => { let bad = 0; for (let i = 0; i < 400; i++) { const x = Math.sin(i * 7.1) * 140, z = Math.cos(i * 3.3) * 140, p = [x, W.F.height(x, z) + 0.5, z], n = [0, 1, 0]; if (W.F.sdf(...p, 1) < 0.2) continue; const d = W.F.project(p, n, 1, 5); if (Math.abs(d) > 0.12) bad++; } assert.ok(bad < 14, bad + ' bad'); });
+t = Date.now(); for (let i = 0; i < 200000; i++) W.F.sdf(Math.sin(i) * 100, 1, Math.cos(i) * 100); console.log('sdf ns/call', (Date.now() - t) / 0.2);
