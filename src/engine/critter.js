@@ -1,0 +1,110 @@
+// GPU-articulated arthropods. All pose data lives in one float texture (16 texels per animal);
+// the vertex shader solves the leg IK, so hundreds of fully jointed ants cost a handful of draw calls.
+import * as THREE from 'three';
+import { patch, depthOf } from './shading.js';
+
+export const STRIDE = 16;
+const RIG = /* glsl */`
+attribute float aId; uniform highp sampler2D tCrit; uniform vec3 rHead,rPet,rGas,rMand,rScape; uniform vec2 rAnt; uniform vec3 rHip[NLEG]; uniform vec3 rSeg[NLEG]; uniform float rBend;
+varying vec3 vLoc; varying vec3 vLocN; varying vec4 vMask; varying vec3 vColA; varying vec3 vColB; varying float vPart; varying float vWet;
+vec4 CD(int k){ return texelFetch(tCrit,ivec2(k,int(aId+.5)),0); }
+vec3 rx(vec3 p,float a){ float c=cos(a),s=sin(a); return vec3(p.x,c*p.y-s*p.z,s*p.y+c*p.z); }
+vec3 ry(vec3 p,float a){ float c=cos(a),s=sin(a); return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z); }
+vec3 qrot(vec4 q,vec3 v){ return v+2.*cross(q.xyz,cross(q.xyz,v)+q.w*v); }
+void frame(vec3 a,vec3 b,vec3 yref,float L,inout vec3 p,inout vec3 n){ vec3 z=b-a; float l=max(length(z),1e-4); z/=l; vec3 x=normalize(cross(yref,z)); vec3 y=cross(z,x); p.z*=l/L; p=a+x*p.x+y*p.y+z*p.z; n=x*n.x+y*n.y+z*n.z; }
+void rig(inout vec3 p,inout vec3 n,int part){
+  vec4 d0=CD(0),d1=CD(1),d2=CD(2),d3=CD(3);
+  if(part>=10){ int li=(part-10)/3, si=part-10-li*3; vec4 ft=CD(6+li); vec3 H=rHip[li],F=ft.xyz,S=rSeg[li];
+    vec3 hv=F-H; hv.y=0.; float hl=max(length(hv),1e-3); vec3 dir=hv/hl; float tk=clamp(hl/((S.x+S.y+S.z)*.62),.25,1.);
+    vec3 A=F+normalize(-dir*.85*tk+vec3(0.,.62,0.))*S.z; vec3 e=A-H; float d=length(e); e/=d; float dm=(S.x+S.y)*.985; d=clamp(d,abs(S.x-S.y)+.03,dm); A=H+e*d;
+    float x=(S.x*S.x-S.y*S.y+d*d)/(2.*d), h=sqrt(max(S.x*S.x-x*x,0.)); vec3 up=vec3(dir.x*.15,1.,dir.z*.15); vec3 pole=normalize(up-e*dot(up,e)); vec3 K=H+e*x+pole*h;
+    if(si==0) frame(H,K,pole,S.x,p,n); else if(si==1) frame(K,A,pole,S.y,p,n); else frame(A,F,vec3(0.,1.,0.)+dir*.4,S.z,p,n);
+  } else if(part==9){ p*=d3.w; float s=clamp(-p.z*rBend,0.,1.); float a=d3.y*(.55+.45*s); p=ry(rx(p,a),d3.z); n=ry(rx(n,a),d3.z); vec3 g=rGas-rPet; p+=rPet+ry(rx(g,d3.y*.35),d3.z*.35);
+  } else if(part==8){ p=ry(rx(p,d3.y*.35),d3.z*.35)+rPet; n=ry(rx(n,d3.y*.35),d3.z*.35);
+  } else if(part>=1){
+    if(part==2||part==3){ float s=part==2?1.:-1.; p=ry(p,s*d2.z); n=ry(n,s*d2.z); p+=rMand*vec3(s,1.,1.); }
+    else if(part>=4){ float s=part<6?1.:-1.; vec4 a=CD(part<6?4:5); vec3 o=rScape*vec3(s,1.,1.);
+      if(part==4||part==6){ p=ry(rx(p,-a.y),s*a.x); n=ry(rx(n,-a.y),s*a.x); }
+      else { float bz=p.z/rAnt.y; float c=bz*bz*.5; p=rx(p,c*.55); n=rx(n,c*.9); p=ry(rx(p,-a.w),s*a.z); n=ry(rx(n,-a.w),s*a.z); p+=ry(rx(vec3(0.,0.,rAnt.x),-a.y),s*a.x); }
+      p+=o; }
+    p*=d3.x; p=ry(rx(p,d2.y),d2.x)+rHead; n=ry(rx(n,d2.y),d2.x);
+  }
+  if(d2.w>.5&&(part<=1||part==8)) p=vec3(0.,-.2,0.);
+  p=d0.xyz+qrot(d1,p*d0.w); n=qrot(d1,n);
+}`;
+const V_BODY = {
+  n: /* glsl */`vec3 objectNormal=aN.xyz; vec3 rP=position; int rPart=int(aN.w*32767.+.5); vLoc=position; vLocN=objectNormal; vMask=aMask; vPart=float(rPart); vec4 cA=CD(14),cB=CD(15); vColA=cA.rgb; vColB=cB.rgb; vWet=cA.w; rig(rP,objectNormal,rPart);
+  #ifdef USE_TANGENT
+  vec3 objectTangent=vec3(tangent.xyz);
+  #endif
+  `,
+  p: `vec3 transformed=rP;`,
+};
+const HEAD = `attribute vec4 aN; attribute vec4 aMask;\n${RIG}`;
+const HAIR_HEAD = `attribute vec4 aRoot; attribute vec4 aDir; attribute vec2 aT; uniform float uHairW; varying float vT; varying float vTone;\n${RIG}`;
+const HAIR = {
+  n: /* glsl */`vec3 dl=aDir.xyz; int rPart=int(aRoot.w+.5); vec3 rP=aRoot.xyz; vec3 nn=normalize(dl); float hl=length(dl)*CD(0).w; vec3 q0=rP,dn=nn; rig(q0,dn,rPart); 
+    float tone=floor(aDir.w)/100.; float wd=fract(aDir.w)*.01*CD(0).w; vTone=tone; vT=aT.x; vMask=vec4(0.); vPart=float(rPart); vLoc=rP; vLocN=nn; vec4 cA=CD(14),cB=CD(15); vColA=cA.rgb; vColB=cB.rgb; vWet=cA.w;
+    vec3 tipB=dn*hl*aT.x; vec3 droop=vec3(0.,-.16*hl*aT.x*aT.x,0.); vec3 hp=q0+tipB+droop; vec3 vd=normalize(cameraPosition-hp); vec3 sd=normalize(cross(dn,vd)); float pxw=length(cameraPosition-hp)*uHairW; float w=max(wd,pxw);
+    hp+=sd*aT.y*w*(1.-aT.x*.85); vec3 objectNormal=normalize(dn+vd*.35);`,
+  p: `vec3 transformed=hp;`,
+};
+
+const F_HEAD = /* glsl */`varying vec3 vLoc; varying vec3 vLocN; varying vec4 vMask; varying vec3 vColA; varying vec3 vColB; varying float vPart; varying float vWet; uniform sampler2D tChitin; uniform vec3 uSpec; uniform vec4 uPat;
+vec3 triN(vec3 p,vec3 n,float s){ vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z; vec2 a=texture2D(tChitin,p.yz*s).xy*2.-1., b=texture2D(tChitin,p.zx*s).xy*2.-1., c=texture2D(tChitin,p.xy*s).xy*2.-1.; return vec3(0.,a)*w.x+vec3(b.y,0.,b.x)*w.y+vec3(c,0.)*w.z; }
+float hexD(vec2 p){ p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(mod(p,1.)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); }
+float gEye=0.;`;
+
+export function critterMaterials(opts) {
+  const { rig, tex, nleg = 6, chitin, extraColor = '', rough = 0, sss = 0.35, hairColor = [0.62, 0.43, 0.2] } = opts;
+  const hips = [], segs = [];
+  for (let i = 0; i < nleg; i++) { const l = i >> 1, s = i & 1 ? -1 : 1, h = rig.hips[l]; hips.push(new THREE.Vector3(h[0] * s, h[1], h[2])); segs.push(new THREE.Vector3(...rig.seg[l])); }
+  const v3 = (a) => ({ value: new THREE.Vector3(...a) });
+  const uniforms = { tCrit: { value: tex }, tChitin: { value: chitin }, uSpec: { value: new THREE.Vector3(...(opts.spec || [1, 1, 1])) }, uPat: { value: new THREE.Vector4(...(opts.pat || [0, 0, 0, 0])) }, rHead: v3(rig.head), rPet: v3(rig.petiole), rGas: v3(rig.gaster), rMand: v3(rig.mand), rScape: v3(rig.scape), rAnt: { value: new THREE.Vector2(rig.scapeLen, rig.funLen) }, rHip: { value: hips }, rSeg: { value: segs }, rBend: { value: opts.bend || 1.1 }, uHairW: { value: 0.0007 } };
+  const N = `#define NLEG ${nleg}\n`;
+  const po = {
+    key: 'crit' + nleg + (opts.name || ''), uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p, fHead: F_HEAD,
+    fColor: /* glsl */`{ float sp=vMask.a; vec3 col=mix(vColA,vColB,vMask.r); float mem=smoothstep(.12,.45,sp)*(1.-step(.7,sp)); col=mix(col,vec3(.42,.27,.13)*(.5+vColB),mem*.55); ${extraColor}
+       float fine=texture2D(tChitin,vLoc.xy*3.1+vLoc.zz*2.3).z; col*=mix(.72,1.28,fine); gEye=step(.75,sp); col=mix(col,vec3(.010,.008,.007),gEye); gAO=vMask.g; diffuseColor.rgb=col; gTrans=${sss.toFixed(2)}*vMask.r*(1.-gEye)*.6; gTransC=vColB*vec3(1.6,1.1,.7); }`,
+    fRough: `roughnessFactor=mix(vMask.b+${rough.toFixed(2)},.09,gEye); roughnessFactor*=mix(1.,.55,vWet);`,
+    fNormal: /* glsl */`{ vec3 ln=normalize(vLocN); vec3 pn=triN(vLoc,ln,2.4)*.34+triN(vLoc,ln,7.3)*.20; if(gEye>.5){ vec3 e=ln; vec2 uv=vec2(atan(e.y,e.z)*9.5,e.x*0.+asin(clamp(abs(e.x),0.,1.))*9.5)*2.; float h=hexD(uv); vec2 g=vec2(dFdx(h),dFdy(h)); float fw=length(fwidth(uv)); pn=vec3(0.); normal=normalize(normal+vec3(-g.x,-g.y,0.)*.35*smoothstep(.55,.1,fw)); }
+       else { // rotate local perturbation into view space using derivative frame
+         vec3 ax=normalize(cross(vec3(.13,.95,.21),ln)), ay=cross(ln,ax); vec2 t=vec2(dot(pn,ax),dot(pn,ay)); vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec3 l0=dFdx(vLoc),l1=dFdy(vLoc); vec2 st0=vec2(dot(l0,ax),dot(l0,ay)),st1=vec2(dot(l1,ax),dot(l1,ay)); vec3 Tn=normalize(q0*st1.y-q1*st0.y), Bn=normalize(-q0*st1.x+q1*st0.x); float dt=st0.x*st1.y-st1.x*st0.y; float sg=dt<0.?-1.:1.; normal=normalize(normal+(Tn*t.x+Bn*t.y)*sg*-1.); } }`,
+  };
+  const body = patch(new THREE.MeshPhysicalMaterial({ roughness: 0.4, metalness: 0, clearcoat: opts.clearcoat ?? 0.55, clearcoatRoughness: 0.28, envMapIntensity: 1 }), po);
+  const hair = patch(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), {
+    key: 'hair' + nleg + (opts.name || ''), uniforms: { ...uniforms, uHairC: { value: new THREE.Color(...hairColor) } }, vHead: N + HAIR_HEAD, vNormalFull: HAIR.n, vPosFull: HAIR.p, fHead: F_HEAD + 'varying float vT; varying float vTone; uniform vec3 uHairC;',
+    fColor: `diffuseColor.rgb=uHairC*mix(.35,1.25,vTone)*mix(.45,1.15,vT); gTrans=.95; gTransC=uHairC*1.5; gAO=mix(.55,1.,vT);`,
+  });
+  const depth = depthOf({ key: 'critd' + nleg, uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p });
+  return { body, hair, depth, uniforms };
+}
+
+export class CritterRenderer {
+  // file: unpacked asset; max: capacity
+  constructor(file, max, opts) {
+    this.max = max; this.data = new Float32Array(max * STRIDE * 4); this.tex = new THREE.DataTexture(this.data, STRIDE, max, THREE.RGBAFormat, THREE.FloatType);
+    this.rig = file.meta.rig; this.nleg = opts.nleg || 6; this.mat = critterMaterials({ ...opts, rig: this.rig, tex: this.tex }); this.group = new THREE.Group(); this.lods = []; this.ranges = opts.ranges || [14, 42, 110, 1e9];
+    for (let i = 0; file.m['lod' + i]; i++) {
+      const o = file.m['lod' + i], g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(o.pos, 3)); g.setAttribute('aN', new THREE.BufferAttribute(o.nrm, 4, true)); g.setAttribute('aMask', new THREE.BufferAttribute(o.msk, 4, true)); g.setIndex(new THREE.BufferAttribute(o.idx, 1));
+      const id = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); id.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aId', id); g.instanceCount = 0;
+      const m = new THREE.Mesh(g, this.mat.body); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.customDepthMaterial = this.mat.depth; this.group.add(m); this.lods.push({ m, id, n: 0 });
+    }
+    if (file.m.hair) {
+      this.hair = []; const { root, dir } = file.m.hair, H = root.length / 4; const mk = (count, segs) => {
+        const vn = segs * 2 + 1, R = new Float32Array(count * vn * 4), D = new Float32Array(count * vn * 4), T = new Float32Array(count * vn * 2), I = new Uint32Array(count * (segs * 2 - 1) * 3); let k = 0;
+        for (let h = 0; h < count; h++) { for (let v = 0; v < vn; v++) { const q = h * vn + v; R.set(root.subarray(h * 4, h * 4 + 4), q * 4); D.set(dir.subarray(h * 4, h * 4 + 4), q * 4); T[q * 2] = v === vn - 1 ? 1 : (v >> 1) / segs; T[q * 2 + 1] = v === vn - 1 ? 0 : v & 1 ? 1 : -1; } const b = h * vn; for (let s = 0; s < segs - 1; s++) { I[k++] = b + s * 2; I[k++] = b + s * 2 + 1; I[k++] = b + s * 2 + 2; I[k++] = b + s * 2 + 1; I[k++] = b + s * 2 + 3; I[k++] = b + s * 2 + 2; } I[k++] = b + segs * 2 - 2; I[k++] = b + segs * 2 - 1; I[k++] = b + segs * 2; }
+        const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(count * vn * 3), 3)); g.setAttribute('aRoot', new THREE.BufferAttribute(R, 4)); g.setAttribute('aDir', new THREE.BufferAttribute(D, 4)); g.setAttribute('aT', new THREE.BufferAttribute(T, 2)); g.setIndex(new THREE.BufferAttribute(I, 1));
+        const id = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); id.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aId', id); g.instanceCount = 0; const m = new THREE.Mesh(g, this.mat.hair); m.frustumCulled = false; m.receiveShadow = true; this.group.add(m); return { m, id, n: 0 };
+      };
+      this.hair = [mk(H, 3), mk(Math.floor(H * 0.22), 2)];
+    }
+    this.lodBias = 1;
+  }
+  begin() { for (const l of this.lods) l.n = 0; if (this.hair) for (const h of this.hair) h.n = 0; }
+  add(row, dist) {
+    const d = dist * this.lodBias, r = this.ranges; let i = 0; while (i < this.lods.length - 1 && d > r[i]) i++; const L = this.lods[i]; L.id.array[L.n++] = row;
+    if (this.hair) { if (d < r[0] * 0.62) { const h = this.hair[0]; h.id.array[h.n++] = row; } else if (d < r[0] * 2) { const h = this.hair[1]; h.id.array[h.n++] = row; } }
+  }
+  end() { for (const l of [...this.lods, ...(this.hair || [])]) { l.m.geometry.instanceCount = l.n; l.m.visible = l.n > 0; l.id.needsUpdate = true; } this.tex.needsUpdate = true; }
+}

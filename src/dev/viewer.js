@@ -1,0 +1,23 @@
+import * as THREE from 'three';
+import { bin, tex, loadEnv } from '../engine/assets.js';
+import { CritterRenderer, STRIDE } from '../engine/critter.js';
+import { G, patch } from '../engine/shading.js';
+const q = new URLSearchParams(location.search), num = (k, d) => (q.has(k) ? +q.get(k) : d);
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true });
+r.setSize(innerWidth, innerHeight, false); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = num('exp', 1.3);
+const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(num('fov', 28), innerWidth / innerHeight, 0.02, 500);
+const env = await loadEnv('forest.exr'); const pm = new THREE.PMREMGenerator(r); s.environment = pm.fromEquirectangular(env).texture; s.background = env; s.backgroundBlurriness = 0.25; s.backgroundIntensity = 0.6; s.environmentIntensity = 0.8;
+const sun = new THREE.DirectionalLight(0xffe2b8, 5); const az = num('saz', 2.4), el = num('sel', 0.75); sun.position.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(20); G.uSunDir.value.copy(sun.position).normalize(); G.uGobo.value = 0; G.uFogD.value = 0;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 1, far: 50 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.01; s.add(sun);
+G.tHeight.value.image.data[0] = -100;
+const [sc, sn, ch] = await Promise.all([tex('soil_c.webp', true), tex('soil_n.jpg'), tex('chitin.jpg')]); sc.repeat.set(3, 3); sn.repeat.set(3, 3);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), patch(new THREE.MeshStandardMaterial({ map: sc, normalMap: sn, roughness: 0.95 }))); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; s.add(fl);
+const m = q.get('m') || 'ant'; const f = await bin(m + '.bin'); const opts = { ant: {}, queen: { bend: 0.6 }, ...(window.OPTS || {}) }[m] || {};
+try { const O = (await import('../sim/species.js')).CRITTERS; Object.assign(opts, O[m] || {}); } catch (e) { console.log('no species', e.message); }
+const cr = new CritterRenderer(f, 4, { chitin: ch, name: m, ...opts, ranges: [num('l0', 14), 42, 110] }); s.add(cr.group);
+const rig = f.meta.rig, n = cr.nleg;
+const set = (row, o) => { const d = cr.data, b = row * STRIDE * 4; const P = (k, a) => d.set(a, b + k * 4); P(0, [...(o.pos || [0, 0, 0]), o.s || 1]); const y = o.yaw || 0; P(1, [0, Math.sin(y / 2), 0, Math.cos(y / 2)]); P(2, [num('hy', 0), num('hp', opts.headPitch ?? 0.55), num('mo', 0.15), 0]); P(3, [1, num('gp', 0), 0, 1]); P(4, opts.ant || [0.75, 0.65, 0.35, -0.35]); P(5, opts.ant || [0.7, 0.75, 0.25, -0.15]);
+  for (let i = 0; i < n; i++) { const t = rig.feet[i >> 1], sg = i & 1 ? -1 : 1; P(6 + i, [t[0] * sg, 0, t[2] + 0.12 * ((i + (i >> 1)) % 2 ? 1 : -1), 0]); } P(14, [...(opts.colA || [0.022, 0.014, 0.011]), 0]); P(15, [...(opts.colB || [0.42, 0.115, 0.035]), 0]); };
+set(0, { yaw: num('yaw', 0.0) }); cr.begin(); cr.add(0, num('dist', 1)); cr.end();
+const a = num('az', 1.0), e = num('el', 0.25), D = num('d', 5); const T = new THREE.Vector3(num('tx', 0), num('ty', 0.35), num('tz', 0)); cam.position.set(T.x + Math.sin(a) * Math.cos(e) * D, T.y + Math.sin(e) * D, T.z + Math.cos(a) * Math.cos(e) * D); cam.lookAt(T);
+r.render(s, cam); r.render(s, cam); window.READY = true; console.log('tris', r.info.render.triangles);
