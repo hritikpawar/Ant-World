@@ -90,7 +90,8 @@ export class Sim {
     let dn = tx * n[0] + ty * n[1] + tz * n[2]; tx -= n[0] * dn; ty -= n[1] * dn; tz -= n[2] * dn; let l = Math.hypot(tx, ty, tz); if (l < 0.15) { const q = a.seed > 0.5 ? 1 : -1; tx = a.f[0] + (n[1] * a.f[2] - n[2] * a.f[1]) * q; ty = a.f[1] + (n[2] * a.f[0] - n[0] * a.f[2]) * q; tz = a.f[2] + (n[0] * a.f[1] - n[1] * a.f[0]) * q; l = Math.hypot(tx, ty, tz) || 1; } tx /= l; ty /= l; tz /= l;
     this.face(a, [tx, ty, tz], 1 - Math.exp(-dt * 8)); const al = Math.max(0.25, a.f[0] * tx + a.f[1] * ty + a.f[2] * tz); for (let i = 0; i < 3; i++) p[i] += a.f[i] * st * al; this.settle(a, dt);
   }
-  settle(a, dt) { const m = (this._m ||= [0, 1, 0]); this.F.project(a.p, m, a.player ? 0 : 1, 2); const k = 1 - Math.exp(-dt * 11), n = a.n; n[0] = mix(n[0], m[0], k); n[1] = mix(n[1], m[1], k); n[2] = mix(n[2], m[2], k); this.nrm(n); }
+  settle(a, dt) { const m = (this._m ||= [0, 1, 0]); this.F.project(a.p, m, a.player ? 0 : 1, 2); if (a.kind) { // big animals level out over the ground their feet span, not the twig under their belly
+      const s = a.size * 1.3, F = this.F, [x, , z] = a.p, gx = (F.height(x - s, z) - F.height(x + s, z)) / (2 * s), gz = (F.height(x, z - s) - F.height(x, z + s)) / (2 * s); m[0] = gx + m[0] * 0.15; m[1] = 1 + Math.max(0, m[1]) * 0.15; m[2] = gz + m[2] * 0.15; this.nrm(m); } const k = 1 - Math.exp(-dt * 11), n = a.n; n[0] = mix(n[0], m[0], k); n[1] = mix(n[1], m[1], k); n[2] = mix(n[2], m[2], k); this.nrm(n); }
   nrm(n) { const l = Math.hypot(n[0], n[1], n[2]) || 1; n[0] /= l; n[1] /= l; n[2] /= l; }
   face(a, t, k) { const f = a.f, n = a.n; if (f[0] * t[0] + f[1] * t[1] + f[2] * t[2] < -0.92) { f[0] += (n[1] * f[2] - n[2] * f[1]) * 0.3; f[1] += (n[2] * f[0] - n[0] * f[2]) * 0.3; f[2] += (n[0] * f[1] - n[1] * f[0]) * 0.3; } for (let i = 0; i < 3; i++) f[i] = mix(f[i], t[i], k); const d = f[0] * n[0] + f[1] * n[1] + f[2] * n[2]; for (let i = 0; i < 3; i++) f[i] -= n[i] * d; this.nrm(f); }
 
@@ -137,11 +138,13 @@ export class Sim {
     a.st = 'wander'; const rm = [...this.built]; const r = rm[(R() * rm.length) | 0]; if (this.w.home.nodes[r]) this.plan(a, { nest: home, node: r, p: this.spot(home, r) });
   }
   think(a, dt) {
-    const home = this.w.home, sp = CASTE[a.caste].speed * (0.86 + a.seed * 0.28); a.t -= dt; if (a.acid < 1) a.acid = Math.min(1, a.acid + dt * 0.12);
+    const home = this.w.home, sp = CASTE[a.caste].speed * (0.92 + a.seed * 0.28) * (1 + 0.14 * Math.sin(this.t * 1.7 + a.seed * 90) + 0.10 * Math.sin(this.t * 4.3 + a.seed * 50)); a.t -= dt; if (a.acid < 1) a.acid = Math.min(1, a.acid + dt * 0.12);
     if (a.st === 'queen') { a.v = 0; const q = a.wp; if (!q || dist3(a.p, q) < 1.2) { if (a.t < 0) { a.t = 6 + this.R() * 8; const n = a.col ? this.w.rival : home, r = n.nodes.queen.room; const g = this.R() * 6.28; a.wp = this.floorBelow([r.c[0] + Math.cos(g) * r.r[0] * 0.35, r.c[1], r.c[2] + Math.sin(g) * r.r[2] * 0.35]); } } else this.step(a, q, dt, 0.7, 1); if (a.target && !a.target.dead && dist3(a.p, a.target.p) < 3.4) { a.atk -= dt; const b = a.target, v = [b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]], l = Math.hypot(...v) || 1; this.face(a, v.map((x) => x / l), 1 - Math.exp(-dt * 4)); if (a.atk < 0) { a.atk = 1.1; this.bite(a, b); } } else a.target = null; return; }
     // threat response
     a.scan = (a.scan ?? this.R()) - dt; if (a.scan < 0) { a.scan = 0.35 + this.R() * 0.3; if (!a.target) { const r = a.caste === 'soldier' ? 15 : a.follow ? 12 : a.col === 1 ? 10 : 5.5; const b = this.foe(a, r); if (b && !(b.kind === 'caterpillar' && !a.follow && this.R() < 0.7) && !(b.kind === 'spider' && !a.follow && a.caste === 'worker')) { a.target = b; if (a.carry && a.carry !== 'needle') this.drop(a); } } }
     if (a.target && this.fight(a, dt)) return;
+    // real ants run in bursts: stop, taste the air, tap antennae with whoever comes the other way
+    if (!a.follow && !a.raid && this.rhythm(a, dt)) return;
     if (a.col === 1) return this.rivalThink(a, dt, sp);
     switch (a.st) {
       case 'idle': a.v = 0; if (a.t < 0) this.choose(a); break;
@@ -159,6 +162,11 @@ export class Sim {
       case 'follow': { const L = this.player; if (a.follow && L?.dead) { a.path = null; a.v = 0; break; } if (!a.follow || !L) { a.follow = 0; a.st = 'idle'; a.t = 0.5; break; } const d = dist3(a.p, L.p); if (this.under(a.p) !== this.under(L.p) || d > 40) { if (!a.path || a.rp < this.t) { a.rp = this.t + 2; const n = this.under(L.p) ? this.nestAt(L.p) : null; this.plan(a, n ? { nest: n, node: this.near(n, L.p), p: L.p.slice() } : { p: L.p.slice() }); } this.follow(a, dt, sp * 1.75); } else { a.path = null; const r = 3 + a.seed * 8, g = a.seed * 39.7, slot = [L.p[0] + Math.cos(g) * r, L.p[1], L.p[2] + Math.sin(g) * r]; const e = Math.hypot(slot[0] - a.p[0], slot[2] - a.p[2]); if (e > 2.2) this.step(a, slot, dt, clamp(e * 2.2, 3, sp * 1.9), 0); else a.v = 0; } break; }
       default: a.st = 'idle';
     }
+  }
+  rhythm(a, dt) {
+    if (a.met > 0) a.met -= dt; if (a.greet > 0) { a.greet -= dt; if (a.greet > 0) { a.v = 0; const m = a.mate; if (m && !m.dead) { const v = [m.p[0] - a.p[0], m.p[1] - a.p[1], m.p[2] - a.p[2]], l = Math.hypot(...v) || 1; this.face(a, v.map((x) => x / l), 1 - Math.exp(-dt * 7)); } return true; } a.mate = null; }
+    a.beat = (a.beat ?? this.R() * 4) - dt; if (a.beat < 0) { a.halt = !a.halt; a.beat = a.halt ? 0.15 + this.R() * this.R() * (a.carry ? 0.35 : 1.0) : 1.6 + this.R() * 5; if (!a.halt && !(a.met > 0) && a.v > 0 && !a.player) for (const b of this.ants) { if (b === a || b.col !== a.col || b.dead || b.player || b.target || b.st === 'queen' || b.met > 0 || b.follow) continue; const x = b.p[0] - a.p[0], y = b.p[1] - a.p[1], z = b.p[2] - a.p[2], d = Math.hypot(x, y, z); if (d > 3.4 || d < 1.2 || x * a.f[0] + y * a.f[1] + z * a.f[2] < d * 0.45 || a.f[0] * b.f[0] + a.f[1] * b.f[1] + a.f[2] * b.f[2] > 0) continue; const t = 0.5 + this.R() * 0.9; a.greet = b.greet = t; a.met = b.met = 9; a.mate = b; b.mate = a; break; } }
+    if (a.halt && ['wander', 'patrol', 'nurse', 'goforage', 'haul', 'goaphid', 'needle', 'addneedle', 'godig', 'dump'].includes(a.st)) { a.v = 0; return true; } return false;
   }
   toStore(a) { const r = this.built.has('granary') ? 'granary' : 'hall'; if (!this.plan(a, { nest: this.w.home, node: r, p: this.spot(this.w.home, r) })) { a.st = 'idle'; a.carry = null; } }
   deposit(v, a) { const o = this.food; this.food = Math.min(this.store, this.food + v); this.stats.food += v; this.emit('deposit', { v, a, full: this.food === o }); }

@@ -53,7 +53,7 @@ const HAIR = {
 const F_HEAD = /* glsl */`varying vec3 vLoc; varying vec3 vLocN; varying vec4 vMask; varying vec3 vColA; varying vec3 vColB; varying float vPart; varying float vWet; uniform sampler2D tChitin; uniform vec3 uSpec; uniform vec4 uPat;
 vec3 triN(vec3 p,vec3 n,float s){ vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z; vec2 a=texture2D(tChitin,p.yz*s).xy*2.-1., b=texture2D(tChitin,p.zx*s).xy*2.-1., c=texture2D(tChitin,p.xy*s).xy*2.-1.; return vec3(0.,a)*w.x+vec3(b.y,0.,b.x)*w.y+vec3(c,0.)*w.z; }
 float hexD(vec2 p){ p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(mod(p,1.)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); }
-float gEye=0.;`;
+float gEye=0.,gFine=.5,gThin=0.;`;
 
 export function critterMaterials(opts) {
   const { rig, tex, nleg = 6, chitin, extraColor = '', rough = 0, sss = 0.35, hairColor = [0.62, 0.43, 0.2] } = opts;
@@ -65,13 +65,15 @@ export function critterMaterials(opts) {
   const po = {
     solid: 1, key: 'crit' + nleg + (opts.name || ''), uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p, fHead: F_HEAD,
     fColor: /* glsl */`{ float sp=vMask.a; vec3 col=mix(vColA,vColB,vMask.r); float mem=smoothstep(.12,.45,sp)*(1.-step(.7,sp)); col=mix(col,vec3(.42,.27,.13)*(.5+vColB),mem*.55); ${extraColor}
-       float fine=texture2D(tChitin,vLoc.xy*3.1+vLoc.zz*2.3).z; col*=mix(.72,1.28,fine); gEye=step(.75,sp); col=mix(col,vec3(.010,.008,.007),gEye); gAO=vMask.g; diffuseColor.rgb=col; gTrans=${sss.toFixed(2)}*vMask.r*(1.-gEye)*.6; gTransC=vColB*vec3(1.6,1.1,.7); }`,
-    fRough: `roughnessFactor=mix(vMask.b+${rough.toFixed(2)},.09,gEye); roughnessFactor*=mix(1.,.55,vWet);`,
-    fNormal: /* glsl */`{ vec3 ln=normalize(vLocN); vec3 pn=triN(vLoc,ln,2.4)*.34+triN(vLoc,ln,7.3)*.20; if(gEye>.5){ vec3 e=ln; vec2 uv=vec2(atan(e.y,e.z)*9.5,e.x*0.+asin(clamp(abs(e.x),0.,1.))*9.5)*2.; float h=hexD(uv); vec2 g=vec2(dFdx(h),dFdy(h)); float fw=length(fwidth(uv)); pn=vec3(0.); normal=normalize(normal+vec3(-g.x,-g.y,0.)*.35*smoothstep(.55,.1,fw)); }
+       float fine=texture2D(tChitin,vLoc.xy*3.1+vLoc.zz*2.3).z, blot=texture2D(tChitin,vLoc.zy*.83+vLoc.xx*.6+.37).z; col*=mix(.66,1.34,fine)*mix(.78,1.22,blot); gFine=fine;
+       gThin=step(9.5,vPart)+step(3.5,vPart)*step(vPart,7.5); float dust=smoothstep(.60,.86,texture2D(tChitin,vLoc.xz*1.7+vLoc.yy*1.3+.11).z+(1.-vMask.g)*.34); col=mix(col,vec3(.235,.175,.120),dust*.22*(1.-step(.75,sp))); gEye=step(.75,sp); col=mix(col,vec3(.010,.008,.007),gEye); gAO=vMask.g; diffuseColor.rgb=col; gTrans=${sss.toFixed(2)}*(vMask.r*.6+gThin*.45)*(1.-gEye); gTransC=vColB*vec3(1.6,1.1,.7); }`,
+    fRough: `roughnessFactor=mix(clamp(vMask.b+${(rough + (opts.matte ?? 0)).toFixed(2)}+(gFine-.5)*.30,.12,1.),.09,gEye); roughnessFactor*=mix(1.,.55,vWet);`,
+    fLit: opts.pile ? `{ float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.5)*(1.-gEye)*(1.-gThin*.6); reflectedLight.indirectDiffuse+=vec3(${opts.pile.map((v) => v.toFixed(3)).join()})*fr*gAO*(iblIrradiance*gSky*.10+uCaveAmb*(1.-gSky)*.30); }` : '',
+    fNormal: /* glsl */`{ vec3 ln=normalize(vLocN); vec3 pn=triN(vLoc,ln,2.4)*.17+triN(vLoc,ln,8.6)*.34; if(gEye>.5){ vec3 e=ln; vec2 uv=vec2(atan(e.y,e.z)*9.5,e.x*0.+asin(clamp(abs(e.x),0.,1.))*9.5)*2.; float h=hexD(uv); vec2 g=vec2(dFdx(h),dFdy(h)); float fw=length(fwidth(uv)); pn=vec3(0.); normal=normalize(normal+vec3(-g.x,-g.y,0.)*.35*smoothstep(.55,.1,fw)); }
        else { // rotate local perturbation into view space using derivative frame
          vec3 ax=normalize(cross(vec3(.13,.95,.21),ln)), ay=cross(ln,ax); vec2 t=vec2(dot(pn,ax),dot(pn,ay)); vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec3 l0=dFdx(vLoc),l1=dFdy(vLoc); vec2 st0=vec2(dot(l0,ax),dot(l0,ay)),st1=vec2(dot(l1,ax),dot(l1,ay)); vec3 Tn=normalize(q0*st1.y-q1*st0.y), Bn=normalize(-q0*st1.x+q1*st0.x); float dt=st0.x*st1.y-st1.x*st0.y; float sg=dt<0.?-1.:1.; normal=normalize(normal+(Tn*t.x+Bn*t.y)*sg*-1.); } }`,
   };
-  const body = patch(new THREE.MeshPhysicalMaterial({ roughness: 0.4, metalness: 0, clearcoat: opts.clearcoat ?? 0.55, clearcoatRoughness: 0.28, envMapIntensity: 1 }), po);
+  const body = patch(new THREE.MeshPhysicalMaterial({ roughness: 0.4, metalness: 0, clearcoat: opts.clearcoat ?? 0.55, clearcoatRoughness: opts.coatRough ?? 0.28, envMapIntensity: 1 }), po);
   const hair = patch(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), {
     solid: 1, key: 'hair' + nleg + (opts.name || ''), uniforms: { ...uniforms, uHairC: { value: new THREE.Color(...hairColor) } }, vHead: N + HAIR_HEAD, vNormalFull: HAIR.n, vPosFull: HAIR.p, fHead: F_HEAD + 'varying float vT; varying float vTone; uniform vec3 uHairC;',
     fColor: `diffuseColor.rgb=uHairC*mix(.35,1.25,vTone)*mix(.45,1.15,vT); gTrans=.6; gTransC=uHairC*1.3; gAO=mix(.35,.95,vT);`,

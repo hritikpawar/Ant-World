@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedural material synthesis. Everything tiles; nothing is sampled from photos."""
+"""Procedural material synthesis. Everything tiles. Bark, litter and moss are photo scans: see scans.py."""
 import numpy as np, os, sys
 from numba import njit
 from PIL import Image
@@ -149,5 +149,5 @@ def rock():
 
 def cloud():  # soft noise for misc shader use
     pass
-want = sys.argv[1:] or ['soil', 'bark', 'chitin', 'gobo', 'oak', 'beech', 'rock']
+want = sys.argv[1:] or ['soil', 'chitin', 'gobo', 'oak', 'beech', 'rock']
 for w in want: print(w, flush=True); (leaf(w) if w in ('oak', 'beech') else globals()[w]())

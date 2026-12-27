@@ -13,7 +13,7 @@ export const G = {
   tGobo: { value: white }, uSunDir: { value: new THREE.Vector3(0.5, 0.6, 0.4).normalize() }, uGobo: { value: 1 },
   uCaveP: { value: Array.from({ length: MAX_CAVE }, () => new THREE.Vector4(0, -999, 0, 1)) },
   uCaveC: { value: Array.from({ length: MAX_CAVE }, () => new THREE.Vector3()) },
-  uCaveAmb: { value: new THREE.Vector3(0.62, 0.50, 0.36) },
+  uCaveAmb: { value: new THREE.Vector3(0.56, 0.49, 0.39) },
   uUnder: { value: 0 }, uFogD: { value: 0.0036 }, uFogA: { value: new THREE.Color(0.20, 0.27, 0.25) }, uFogB: { value: new THREE.Color(0.95, 0.76, 0.48) },
   uWind: { value: new THREE.Vector4(1, 0.25, 1, 0) }, uHero: { value: new THREE.Vector4(0, -999, 0, 1) }, uSee: { value: new THREE.Vector4(0, 0, 0, 0) }, // uSee: keep the line of sight to the hero open
   uCut: { value: 0 }, tCut: { value: black }, uCutXf: { value: new THREE.Vector4(0, 0, 1, 1) }, // curved cut-away surface z=f(x,y) for the empire view
@@ -29,10 +29,14 @@ float canopy(vec3 p){
   return mix(1., a*mix(.45,1.,b), uGobo);
 }`;
 
+// whole plants that cross the line of sight to the hero fade out together, so nothing looks sliced
+export const SEE_V = /* glsl */`uniform vec4 uSee; varying float vSee;
+float seeK(vec3 p,float w){ vec3 a=uSee.xyz-cameraPosition,f=p-cameraPosition; float l=length(a); a/=l; float t=dot(f,a); float k=0.; if(t>0.){ float r=max(0.,length(f-a*t)-w)/max(t,.4)*l; k=smoothstep(uSee.w*1.05,uSee.w*.55,r)*smoothstep(l+.45,l-.5,t); } return max(k,smoothstep(1.7,.8,length(f)-w)); }`;
+
 const FRAG_HEAD = /* glsl */`
 varying vec3 vWPos; ${GLSL_COMMON}
 uniform vec4 uSee;
-void seeThrough(){ if(uSee.w<=0.) return; vec3 a=uSee.xyz-cameraPosition, f=vWPos-cameraPosition; float l=length(a); a/=l; float t=dot(f,a); if(t>l-.8) return; float r=length(f-a*t)/max(t,.05)*l; float k=max(smoothstep(uSee.w*1.5,uSee.w*.8,r),smoothstep(2.2,1.1,length(f))); if(k>fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard; }
+void seeThrough(){ if(uSee.w<=0.) return; vec3 a=uSee.xyz-cameraPosition, f=vWPos-cameraPosition; float l=length(a); a/=l; float t=dot(f,a); float r=length(f-a*t)/max(t,.05)*l; float k=max(smoothstep(uSee.w*1.5,uSee.w*.8,r)*smoothstep(l-.5,l-2.6,t),smoothstep(2.2,1.1,length(f))); if(k>fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard; }
 uniform vec4 uCaveP[${MAX_CAVE}]; uniform vec3 uCaveC[${MAX_CAVE}]; uniform vec3 uCaveAmb; uniform float uUnder; uniform float uFogD; uniform vec3 uFogA; uniform vec3 uFogB; uniform float uCut; uniform highp sampler2D tCut; uniform vec4 uCutXf;
 float cutZ(vec3 p){ return texture2D(tCut,clamp((p.xy-uCutXf.xy)*uCutXf.zw,.004,.996)).r; }
 float gTrans=0.; vec3 gTransC=vec3(1.); float gAO=1.; float gSky=1.; float gEmitCave=1.;
@@ -59,8 +63,8 @@ export function patch(mat, o = {}) {
     if (o.vWorld) v = v.replace('#include <worldpos_vertex>', `#if defined(USE_ENVMAP)||defined(DISTANCE)||defined(USE_SHADOWMAP)||defined(USE_TRANSMISSION)||NUM_SPOT_LIGHT_COORDS>0
       vec4 worldPosition=vec4(vWPos,1.);
       #endif`);
-    f = f.replace('#include <common>', `#include <common>\n${FRAG_HEAD}\n${o.fHead || ''}`);
-    f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if(uCut>.5 && vWPos.z>cutZ(vWPos)) { ${o.noClip ? '' : 'discard;'} }\n${o.solid ? '' : 'seeThrough();'}\n${o.fStart || ''}`);
+    f = f.replace('#include <common>', `#include <common>\n${FRAG_HEAD}\n${o.seeWhole ? 'varying float vSee;' : ''}\n${o.fHead || ''}`);
+    f = f.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if(uCut>.5 && vWPos.z>cutZ(vWPos)) { ${o.noClip ? '' : 'discard;'} }\n${o.solid ? '' : o.seeWhole ? 'if(vSee>.004&&vSee>=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;' : 'seeThrough();'}\n${o.fStart || ''}`);
     if (o.fColor) f = f.replace('#include <color_fragment>', `#include <color_fragment>\n${o.fColor}`);
     if (o.fRough) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${o.fRough}`);
     if (o.fNormal) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${o.fNormal}`);

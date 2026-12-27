@@ -8,9 +8,10 @@ const toHalf = THREE.DataUtils.toHalfFloat;
 const SOIL = {
   solid: 1,
   vHead: 'attribute float aAO; varying float vAO; varying vec3 vWN;', vPos: 'vAO=aAO; vWN=normalize(mat3(modelMatrix)*objectNormal);',
-  fHead: /* glsl */`varying float vAO; varying vec3 vWN; uniform sampler2D tSoilC,tSoilN; 
+  fHead: /* glsl */`varying float vAO; varying vec3 vWN; uniform sampler2D tSoilC,tSoilN,tLit,tLitN,tMs,tMsN; 
   vec3 triW(vec3 n){ vec3 w=pow(abs(n),vec3(5.)); return w/(w.x+w.y+w.z); }
   vec4 tri4(sampler2D t,vec3 p,vec3 w,float s){ vec4 r=vec4(0.); if(w.x>.04) r+=texture2D(t,p.zy*s)*w.x; if(w.y>.04) r+=texture2D(t,p.xz*s)*w.y; if(w.z>.04) r+=texture2D(t,p.xy*s)*w.z; return r/max(1e-3,(w.x>.04?w.x:0.)+(w.y>.04?w.y:0.)+(w.z>.04?w.z:0.)); }
+  vec3 bumpT(sampler2D t,vec3 p,vec3 n,vec3 w,float s,float k){ vec3 r=n; vec2 a; if(w.x>.04){ a=(texture2D(t,p.zy*s).xy*2.-1.)*k*w.x; r+=vec3(0.,a.y,a.x);} if(w.y>.04){ a=(texture2D(t,p.xz*s).xy*2.-1.)*k*w.y; r+=vec3(a.x,0.,a.y);} if(w.z>.04){ a=(texture2D(t,p.xy*s).xy*2.-1.)*k*w.z; r+=vec3(a.x,a.y,0.);} return normalize(r); }
   vec3 triNrm(vec3 p,vec3 n,vec3 w,float s,float k){ vec3 r=n; vec2 a; if(w.x>.04){ a=(texture2D(tSoilN,p.zy*s).xy*2.-1.)*k*w.x; r+=vec3(0.,a.y,a.x);} if(w.y>.04){ a=(texture2D(tSoilN,p.xz*s).xy*2.-1.)*k*w.y; r+=vec3(a.x,0.,a.y);} if(w.z>.04){ a=(texture2D(tSoilN,p.xy*s).xy*2.-1.)*k*w.z; r+=vec3(a.x,a.y,0.);} return normalize(r); }
   vec3 sN; float sWet=0.;
   vec3 soil(vec3 p,vec3 n,float ao,float under){ vec3 w=triW(n); float cl=texture2D(tGobo,p.xz*.011+p.y*.013).b, cl2=texture2D(tGobo,p.zx*.045-p.y*.03).b; 
@@ -18,17 +19,23 @@ const SOIL = {
     vec3 c=c1.rgb*(.55+.9*c2.g*2.2); c=mix(c,c2.rgb*1.15,.28); float cav=n1.b; 
     // strata: humus -> loam -> ochre clay
     float y=p.y+cl2*5.-2.5; vec3 st=mix(vec3(1.12,1.04,.96),vec3(1.40,1.18,.96),smoothstep(-3.,-13.,y)); st=mix(st,vec3(1.62,1.24,.94),smoothstep(-17.,-26.,y)); st=mix(st,vec3(1.34,1.20,1.06),smoothstep(-29.,-37.,y));
-    c*=mix(vec3(1.),st,under); c=mix(c,vec3(dot(c,vec3(.35,.5,.15))),.28*under); 
-    float moss=(1.-under)*smoothstep(.50,.72,cl*.62+cl2*.45)*smoothstep(.55,.9,n.y); c=mix(c,vec3(.075,.105,.028)*(.5+1.3*c1.g*2.),moss*.62);
+    // scanned grit breaks the crumbs up into real mineral soil
+    vec3 gr=tri4(tMs,p+3.1,w,.052).rgb; float gl=dot(gr,vec3(.4,.5,.1)); float gk=smoothstep(.10,.20,gl); c*=mix(.62,1.5,gk); c=mix(c,vec3(.30,.27,.23)*(.5+gl*3.),smoothstep(.24,.40,gl)*.55);
+    c*=mix(vec3(1.),st,under); c=mix(c,vec3(dot(c,vec3(.35,.5,.15))),.55*under);
+    // rotted needles and rootlets: fine up close, whole needles further off
+    float dist=length(p-cameraPosition); vec3 l1=tri4(tLit,p,w,.041).rgb; float ln=dot(l1,vec3(.4,.45,.15)); float far=smoothstep(16.,75.,dist);
+    float lk=smoothstep(.30,.62,cl*.55+cl2*.35+(ln-.22)*1.1)*(1.-under*.80)*mix(1.,.35,smoothstep(.6,.2,n.y)); c=mix(c,l1*l1*vec3(1.75,1.55,1.35)+l1*vec3(.16,.13,.10),lk*.80);
+    if(far>.01){ vec3 l2=tri4(tLit,p.zyx,w.zyx,.0068).rgb; c=mix(c,c*(.35+2.6*dot(l2,vec3(.4,.45,.15)))*vec3(1.05,1.,.92),far*(1.-under)); }
+    float moss=(1.-under)*smoothstep(.50,.72,cl*.62+cl2*.45)*smoothstep(.55,.9,n.y); vec3 mc=tri4(tMs,p,w,.034).rgb; c=mix(c,mc*mix(vec3(.44,.60,.42),vec3(.62,.72,.50),cl2)*(.45+gl*3.2),moss*.80);
     sWet=smoothstep(1.6,.0,p.y-(${WORLD.water.level.toFixed(2)}))*(1.-under)*step(length(p.xz-vec2(${WORLD.water.x}.,${WORLD.water.z}.)),70.); c*=1.-.55*sWet;
-    sN=triNrm(p,n,w,.078,1.15); sN=triNrm(p*1.,sN,w,.31,.55); gAO=ao*mix(1.,cav,.75); return c*mix(.72,1.18,cl); }`,
+    sN=triNrm(p,n,w,.078,1.15); sN=triNrm(p*1.,sN,w,.31,.55); sN=bumpT(tLitN,p,sN,w,.041,1.3*lk+.25); sN=bumpT(tMsN,p+3.1,sN,w,.052,.9); gAO=ao*mix(1.,cav,.75)*mix(1.,.45+.55*smoothstep(.05,.30,ln),lk*.7); return c*mix(.72,1.18,cl); }`,
   fColor: `{ float under=smoothstep(.4,2.2,groundH(vWPos.xz)-vWPos.y); diffuseColor.rgb=soil(vWPos,normalize(vWN),vAO,under)*1.25; }`,
   fRough: 'roughnessFactor=mix(.93,.28,sWet);', fNormal: 'normal=normalize((viewMatrix*vec4(sN,0.)).xyz);',
 };
 
 export class Terrain {
   constructor(world, tex) {
-    this.w = world; this.F = world.F; this.group = new THREE.Group(); const u = { tSoilC: { value: tex.soilC }, tSoilN: { value: tex.soilN } };
+    this.w = world; this.F = world.F; this.group = new THREE.Group(); const u = { tSoilC: { value: tex.soilC }, tSoilN: { value: tex.soilN }, tLit: { value: tex.litter }, tLitN: { value: tex.litterN }, tMs: { value: tex.moss }, tMsN: { value: tex.mossN } };
     this.mat = patch(new THREE.MeshStandardMaterial({ roughness: 0.95, envMapIntensity: 1 }), { ...SOIL, uniforms: u, key: 'soil' }); this.mat.shadowSide = THREE.FrontSide;
     this.heightTexture(); this.tiles(); this.nests = [world.home, world.rival].map((n) => this.nestView(n)); this.cutaway(u);
   }

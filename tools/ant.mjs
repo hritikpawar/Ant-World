@@ -129,26 +129,26 @@ export function buildAnt(opts = {}) {
   const RG = q ? 0.72 : 0.375, cz = -RG * 0.93, eds = q ? [0.20, 0.40, 0.58, 0.75, 0.89] : [0.27, 0.51, 0.71, 0.87];
   P(gs, q ? [-0.5, -0.5, -GL] : [-0.3, -0.33, -GL], q ? [0.5, 0.5, 0.06] : [0.3, 0.28, 0.06], (q ? 0.0105 : 0.0068) / q1, 9, (p, n, a) => {
     const s = (-(p[2] - cz) / RG + 1) / 2; let mem = 0; for (const e of eds) mem = Math.max(mem, smooth(q ? 0.045 : 0.02, 0.004, s - e) * (s > e - 0.002 ? 1 : 0) * 0.5);
-    return [0.10 * smooth(0.14, 0.02, s) * 6 * (q ? 0.4 : 1), a, 0.36, q ? mem : mem * 0.55]; }, 1.7);
+    return [0.30 * smooth(0.10, 0.0, s), a, 0.36, q ? mem : mem * 0.55]; }, 1.7);
   for (let i = 0; i < 3; i++) {
     const [a, b, c] = rig.seg[i], k = q ? 1.35 : 1.0;
     const mf = S.meshSDF(femurSDF(a, k), [-0.06, -0.06, -0.05], [0.06, 0.07, a + 0.04], 0.0062 / q1), mt = S.meshSDF(tibiaSDF(b, k), [-0.05, -0.06, -0.04], [0.05, 0.05, b + 0.07], 0.0055 / q1), ms = S.meshSDF(tarsusSDF(c, k), [-0.05, -0.04, -0.03], [0.05, 0.04, c + 0.05], 0.0046 / q1);
     for (const s of [0, 1]) {
       const id = 10 + (i * 2 + s) * 3, M = (m) => (s ? S.mirrorX(m) : m);
-      parts.push({ mesh: M(mf), part: id, mask: (p) => [mix(0.75, 0.30, smooth(0, 0.18, p[2])), 0.92, 0.40, 0], w: 1 }, { mesh: M(mt), part: id + 1, mask: (p) => [0.38, 0.95, 0.42, 0], w: 0.9 }, { mesh: M(ms), part: id + 2, mask: () => [0.42, 1, 0.55, 0], w: 1.1 });
+      parts.push({ mesh: M(mf), part: id, mask: (p) => [mix(0.62, 0.16, smooth(0, 0.16, p[2])) + 0.10 * smooth(a - 0.05, a, p[2]), 0.92, 0.40, 0], w: 1 }, { mesh: M(mt), part: id + 1, mask: (p) => [mix(0.26, 0.17, smooth(0, 0.2, p[2])), 0.95, 0.42, 0], w: 0.9 }, { mesh: M(ms), part: id + 2, mask: () => [0.34, 1, 0.55, 0], w: 1.1 });
     }
   }
   // ---- hair
   const hairs = []; const H = (mesh, part, n, fn) => { for (const h of S.scatterHair(mesh, n, R, fn)) hairs.push([...h, part]); };
   // each hair: x,y,z, dx,dy,dz(len baked), width, tone
-  const mk = (p, n, flow, lift, l, w, tone, r) => { const j = [r() - 0.5, r() - 0.5, r() - 0.5]; let d = S.norm(S.add(S.add(S.mul(n, lift), S.mul(flow, 1 - lift * 0.5)), S.mul(j, 0.45))); return [p[0], p[1], p[2], d[0] * l, d[1] * l, d[2] * l, w * 0.62, tone]; };
+  const mk = (p, n, flow, lift, l, w, tone, r) => { const fd = flow[0] * n[0] + flow[1] * n[1] + flow[2] * n[2]; flow = S.norm(S.add(flow, S.mul(n, -fd * 0.98))); const j = [r() - 0.5, r() - 0.5, r() - 0.5]; let d = S.norm(S.add(S.add(S.mul(n, lift), S.mul(flow, 1 - lift * 0.5)), S.mul(j, 0.45))); return [p[0], p[1], p[2], d[0] * l, d[1] * l, d[2] * l, w * 0.62, tone]; };
   const find = (id) => parts.find((p) => p.part === id).mesh, back = [0, 0, -1];
   const hs = q ? 1.2 : 1;
-  H(find(9), 9, q ? 6000 : 4600, (p, n, r) => mk(p, n, back, 0.32, (0.030 + r() * 0.025) * hs, 0.0022, 0.55 + r() * 0.3, r));       // pubescence
-  H(find(9), 9, q ? 420 : 340, (p, n, r) => mk(p, n, back, 1.6, (0.055 + r() * 0.055) * hs, 0.0030, 0.8 + r() * 0.2, r));             // erect setae
-  H(find(0), 0, 2200, (p, n, r) => (p[1] < 0.2 * T ? null : mk(p, n, back, 0.5, 0.024 + r() * 0.022, 0.0020, 0.5 + r() * 0.35, r)));
+  H(find(9), 9, q ? 8200 : 7000, (p, n, r) => mk(p, n, back, 0.13, (0.024 + r() * 0.020) * hs, 0.0017, 0.45 + r() * 0.35, r));       // pubescence
+  H(find(9), 9, q ? 300 : 230, (p, n, r) => mk(p, n, back, 1.6, (0.055 + r() * 0.055) * hs, 0.0030, 0.8 + r() * 0.2, r));             // erect setae
+  H(find(0), 0, 2600, (p, n, r) => (p[1] < 0.2 * T ? null : mk(p, n, back, 0.22, 0.024 + r() * 0.022, 0.0020, 0.5 + r() * 0.35, r)));
   H(find(0), 0, 260, (p, n, r) => (n[1] < -0.1 ? null : mk(p, n, back, 1.8, 0.05 + r() * 0.055, 0.0028, 0.8 + r() * 0.2, r)));
-  H(find(1), 1, 1700, (p, n, r) => mk(p, n, [0, 0, 1], 0.5, 0.018 + r() * 0.018, 0.0018, 0.5 + r() * 0.35, r));
+  H(find(1), 1, 2200, (p, n, r) => mk(p, n, [0, 0, 1], 0.2, 0.018 + r() * 0.018, 0.0018, 0.5 + r() * 0.35, r));
   H(find(1), 1, 170, (p, n, r) => mk(p, n, [0, 0.2, 1], 1.5, 0.045 + r() * 0.05, 0.0026, 0.8 + r() * 0.2, r));
   H(find(8), 8, 70, (p, n, r) => mk(p, n, [0, 1, 0], 1.2, 0.035 + r() * 0.035, 0.0024, 0.8, r));
   for (const id of [2, 3]) H(find(id), id, 40, (p, n, r) => mk(p, n, [0, 0, 1], 0.9, 0.03 + r() * 0.03, 0.0022, 0.8, r));
