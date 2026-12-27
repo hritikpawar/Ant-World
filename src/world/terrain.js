@@ -24,11 +24,11 @@ const SOIL = {
     c*=mix(vec3(1.),st,under); c=mix(c,vec3(dot(c,vec3(.35,.5,.15))),.55*under);
     // rotted needles and rootlets: fine up close, whole needles further off
     float dist=length(p-cameraPosition); vec3 l1=tri4(tLit,p,w,.041).rgb; float ln=dot(l1,vec3(.4,.45,.15)); float far=smoothstep(16.,75.,dist);
-    float lk=smoothstep(.30,.62,cl*.55+cl2*.35+(ln-.22)*1.1)*(1.-under*.80)*mix(1.,.35,smoothstep(.6,.2,n.y)); c=mix(c,l1*l1*vec3(1.75,1.55,1.35)+l1*vec3(.16,.13,.10),lk*.80);
+    float lk=smoothstep(.30,.62,cl*.55+cl2*.35+(ln-.22)*1.1)*(1.-under*.80)*mix(1.,.35,smoothstep(.6,.2,n.y)); c=mix(c,l1*l1*vec3(1.15,1.05,.95)+l1*vec3(.25,.215,.175),lk*.80);
     if(far>.01){ vec3 l2=tri4(tLit,p.zyx,w.zyx,.0068).rgb; c=mix(c,c*(.35+2.6*dot(l2,vec3(.4,.45,.15)))*vec3(1.05,1.,.92),far*(1.-under)); }
     float moss=(1.-under)*smoothstep(.50,.72,cl*.62+cl2*.45)*smoothstep(.55,.9,n.y); vec3 mc=tri4(tMs,p,w,.034).rgb; c=mix(c,mc*mix(vec3(.44,.60,.42),vec3(.62,.72,.50),cl2)*(.45+gl*3.2),moss*.80);
     sWet=smoothstep(1.6,.0,p.y-(${WORLD.water.level.toFixed(2)}))*(1.-under)*step(length(p.xz-vec2(${WORLD.water.x}.,${WORLD.water.z}.)),70.); c*=1.-.55*sWet;
-    sN=triNrm(p,n,w,.078,1.15); sN=triNrm(p*1.,sN,w,.31,.55); sN=bumpT(tLitN,p,sN,w,.041,1.3*lk+.25); sN=bumpT(tMsN,p+3.1,sN,w,.052,.9); gAO=ao*mix(1.,cav,.75)*mix(1.,.45+.55*smoothstep(.05,.30,ln),lk*.7); return c*mix(.72,1.18,cl); }`,
+    sN=triNrm(p,n,w,.078,1.15); sN=triNrm(p*1.,sN,w,.31,.55); sN=bumpT(tLitN,p,sN,w,.041,1.3*lk+.25); sN=bumpT(tMsN,p+3.1,sN,w,.052,.9); gAO=ao*mix(1.,cav,.75)*mix(1.,.45+.55*smoothstep(.05,.30,ln),lk*.7); c*=mix(.72,1.18,cl); return mix(vec3(dot(c,vec3(.33,.50,.17))),c,.60)*vec3(1.05,1.0,.85); }`,
   fColor: `{ float under=smoothstep(.4,2.2,groundH(vWPos.xz)-vWPos.y); diffuseColor.rgb=soil(vWPos,normalize(vWN),vAO,under)*1.25; }`,
   fRough: 'roughnessFactor=mix(.93,.28,sWet);', fNormal: 'normal=normalize((viewMatrix*vec4(sN,0.)).xyz);',
 };
@@ -72,7 +72,7 @@ export class Terrain {
     const lo = n.lo, hi = n.hi, h = n.h; const m = patch(new THREE.MeshStandardMaterial({ roughness: 0.95 }), { ...SOIL, key: 'soilcap', noClip: true, uniforms: { ...u, tVol: { value: this.vol } }, vHead: SOIL.vHead + 'uniform highp sampler2D tCut; uniform vec4 uCutXf; float cz(vec2 p){ return texture2D(tCut,clamp((p-uCutXf.xy)*uCutXf.zw,.004,.996)).r; }',
       vPos: 'transformed.z=cz(position.xy); vec3 cn=normalize(vec3(cz(position.xy-vec2(1.,0.))-cz(position.xy+vec2(1.,0.)),cz(position.xy-vec2(0.,1.))-cz(position.xy+vec2(0.,1.)),2.)); vAO=1.; vWN=cn;',
       fHead: SOIL.fHead + `uniform highp sampler3D tVol; float vd(vec3 p){ vec3 l=vec3(${lo.map((v) => v.toFixed(3)).join()}),q=(p-l)/${h.toFixed(3)}; vec3 D=vec3(${n.dim.map((v) => v.toFixed(1)).join()}); if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,D-1.))) return p.y-groundH(p.xz); return texture(tVol,(q+.5)/D).r; }`,
-      fColor: `{ float d=vd(vWPos); if(d>0.) discard; diffuseColor.rgb=soil(vWPos,normalize(vWN),1.,smoothstep(.4,2.2,groundH(vWPos.xz)-vWPos.y))*1.15; float rim=smoothstep(-.9,-.05,d); diffuseColor.rgb*=mix(1.,1.7,rim*.6); gAO=mix(.75,1.,rim); }`,
+      fColor: `{ float d=vd(vWPos); if(d>0.) discard; diffuseColor.rgb=soil(vWPos,normalize(vWN),1.,smoothstep(.4,2.2,groundH(vWPos.xz)-vWPos.y))*2.1; float rim=smoothstep(-.9,-.05,d); diffuseColor.rgb*=mix(1.,1.7,rim*.6); gAO=mix(.75,1.,rim); }`,
       fEmissive: 'totalEmissiveRadiance+=diffuseColor.rgb*(.55+.35*sN.y+.25*sN.x)*smoothstep(-75.,8.,vWPos.y); diffuseColor.rgb*=.0;' });
     this.cap = new THREE.Mesh(g, m); this.cap.frustumCulled = false; this.cap.visible = false; this.group.add(this.cap); this.cutDirty = true;
   }

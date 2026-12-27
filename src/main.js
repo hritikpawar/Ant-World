@@ -14,7 +14,7 @@ root.innerHTML = '<div class="load"><h1>Ant World</h1><i><b></b></i><p>Growing t
 const step = (f, t) => new Promise((r) => { bar.style.width = `${f * 100}%`; if (t) msg.textContent = t; requestAnimationFrame(() => setTimeout(r, 0)); });
 function pickQuality(gl) {
   const f = q.get('q'); if (QUALITY[f]) return f; try { const s = JSON.parse(localStorage.getItem('antworld.settings')); if (QUALITY[s?.q]) return s.q; } catch { /* storage unavailable */ }
-  let n = ''; try { const e = gl.getExtension('WEBGL_debug_renderer_info'); n = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch { /* hidden */ } if (/swiftshader|llvmpipe|software/i.test(n)) return 'low'; if (/RTX|RX [679]\d{3}|M[1-9] (Pro|Max|Ultra)/i.test(n)) return 'high'; if (matchMedia('(pointer: coarse)').matches || /Intel|Mali|Adreno|PowerVR/i.test(n)) return /Arc/.test(n) ? 'medium' : 'low'; return 'medium';
+  let n = ''; try { const e = gl.getExtension('WEBGL_debug_renderer_info'); n = e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER); } catch { /* hidden */ } if (/swiftshader|llvmpipe|software/i.test(n)) return 'low'; if (/RTX|RX [679]\d{3}|M[1-9] (Pro|Max|Ultra)/i.test(n)) return 'high'; if (matchMedia('(pointer: coarse)').matches || /Intel|Mali|Adreno|PowerVR/i.test(n)) return /Arc|Iris|Xe|UHD Graphics 7/i.test(n) ? 'medium' : 'low'; return 'medium';
 }
 async function boot() {
   const test = document.createElement('canvas').getContext('webgl2'); if (!test) throw new Error('This game needs WebGL 2. Try a recent version of Chrome, Edge, Firefox or Safari, with hardware acceleration on.'); const quality = pickQuality(test); test.getExtension('WEBGL_lose_context')?.loseContext();
