@@ -16,7 +16,7 @@ export function hairBuf(h, rand) { // shuffled so that a prefix is a uniform sub
 const which = process.argv[2];
 if (!which || which === 'ant') for (const q of [false, true]) {
   const t0 = Date.now(), a = buildAnt({ queen: q });
-  const L = lods(a.parts, q ? [60000, 16000, 4000] : [46000, 9000, 2200, 520]);
+  const L = lods(a.parts, q ? [74000, 16000, 4000] : [62000, 10500, 2400, 560]);
   const o = {}; L.forEach((l, i) => (o['lod' + i] = l)); o.hair = hairBuf(a.hairs, S.rng(3));
   const n = pack(out + (q ? 'queen' : 'ant') + '.bin', o, { rig: a.rig });
   console.log(q ? 'queen' : 'ant', 'raw', a.parts.reduce((s, p) => s + p.mesh.idx.length / 3, 0), 'lods', L.map((l) => l.idx.length / 3), 'hair', a.hairs.length, (n / 1e6).toFixed(2) + 'MB', Date.now() - t0, 'ms');

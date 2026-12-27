@@ -45,38 +45,41 @@ const HAIR_HEAD = `attribute vec4 aRoot; attribute vec4 aDir; attribute vec2 aT;
 const HAIR = {
   n: /* glsl */`vec3 dl=aDir.xyz; int rPart=int(aRoot.w+.5); vec3 rP=aRoot.xyz; vec3 nn=normalize(dl); float hl=length(dl)*CD(0).w; vec3 q0=rP,dn=nn; rig(q0,dn,rPart); 
     float tone=floor(aDir.w)/100.; float wd=fract(aDir.w)*.01*CD(0).w; vTone=tone; vT=aT.x; vMask=vec4(0.); vPart=float(rPart); vLoc=rP; vLocN=nn; vec4 cA=CD(14),cB=CD(15); vColA=cA.rgb; vColB=cB.rgb; vWet=cA.w;
-    vec3 tipB=dn*hl*aT.x; vec3 droop=vec3(0.,-.16*hl*aT.x*aT.x,0.); vec3 hp=q0+tipB+droop; vec3 vd=normalize(cameraPosition-hp); vec3 sd=normalize(cross(dn,vd)); float pxw=length(cameraPosition-hp)*uHairW; float w=max(wd,pxw);
+    vec3 hs=fract(sin(vec3(dot(aRoot.xyz,vec3(127.1,311.7,74.7)),dot(aRoot.xyz,vec3(269.5,183.3,246.1)),dot(aRoot.xyz,vec3(113.5,271.9,124.6)))*7.)*43758.5453); vec3 bow=cross(dn,normalize(hs-.5)); vec3 tipB=dn*hl*(aT.x-.10*aT.x*aT.x); vec3 droop=(bow*.20+vec3(0.,-.02,0.))*hl*aT.x*aT.x; vec3 hp=q0+tipB+droop; vec3 vd=normalize(cameraPosition-hp); vec3 sd=normalize(cross(dn,vd)); float pxw=length(cameraPosition-hp)*uHairW; float w=max(wd,pxw); w*=smoothstep(hs.x-.08,hs.x,wd/w*1.5+.10)*smoothstep(.35,.95,length(cameraPosition-hp)); // none right on the lens
     hp+=sd*aT.y*w*(1.-aT.x*.85); vec3 objectNormal=normalize(dn+vd*.35);`,
   p: `vec3 transformed=hp;`,
 };
 
-const F_HEAD = /* glsl */`varying vec3 vLoc; varying vec3 vLocN; varying vec4 vMask; varying vec3 vColA; varying vec3 vColB; varying float vPart; varying float vWet; uniform sampler2D tChitin; uniform vec3 uSpec; uniform vec4 uPat;
+const F_HEAD = /* glsl */`varying vec3 vLoc; varying vec3 vLocN; varying vec4 vMask; varying vec3 vColA; varying vec3 vColB; varying float vPart; varying float vWet; uniform sampler2D tChitin; uniform vec3 uSpec; uniform vec4 uPat; uniform vec3 rEye,rEyeR;
+vec3 hexC(vec2 p){ const vec2 s=vec2(1.,1.7320508); vec4 c=floor(vec4(p,p-vec2(.5,1.))/s.xyxy)+.5; vec4 h=vec4(p-c.xy*s,p-(c.zw+.5)*s); vec2 o=dot(h.xy,h.xy)<dot(h.zw,h.zw)?h.xy:h.zw; vec2 a=abs(o); return vec3(o,max(dot(a,s*.5),a.x)); }
 vec3 triN(vec3 p,vec3 n,float s){ vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z; vec2 a=texture2D(tChitin,p.yz*s).xy*2.-1., b=texture2D(tChitin,p.zx*s).xy*2.-1., c=texture2D(tChitin,p.xy*s).xy*2.-1.; return vec3(0.,a)*w.x+vec3(b.y,0.,b.x)*w.y+vec3(c,0.)*w.z; }
 float hexD(vec2 p){ p.x*=1.1547; p.y+=mod(floor(p.x),2.)*.5; p=abs(mod(p,1.)-.5); return abs(max(p.x*1.5+p.y,p.y*2.)-1.); }
-float gEye=0.,gFine=.5,gThin=0.;`;
+float gFacet=1.; float gEye=0.,gFine=.5,gThin=0.;`;
 
 export function critterMaterials(opts) {
   const { rig, tex, nleg = 6, chitin, extraColor = '', rough = 0, sss = 0.35, hairColor = [0.62, 0.43, 0.2] } = opts;
   const hips = [], segs = [];
   for (let i = 0; i < nleg; i++) { const l = i >> 1, s = i & 1 ? -1 : 1, h = rig.hips[l]; hips.push(new THREE.Vector3(h[0] * s, h[1], h[2])); segs.push(new THREE.Vector3(...rig.seg[l])); }
   const v3 = (a) => ({ value: new THREE.Vector3(...a) });
-  const uniforms = { tCrit: { value: tex }, tChitin: { value: chitin }, uSpec: { value: new THREE.Vector3(...(opts.spec || [1, 1, 1])) }, uPat: { value: new THREE.Vector4(...(opts.pat || [0, 0, 0, 0])) }, rHead: v3(rig.head), rPet: v3(rig.petiole), rGas: v3(rig.gaster), rMand: v3(rig.mand), rScape: v3(rig.scape), rAnt: { value: new THREE.Vector2(rig.scapeLen, rig.funLen) }, rHip: { value: hips }, rSeg: { value: segs }, rBend: { value: opts.bend || 1.1 }, uHairW: { value: 0.00042 } };
+  const uniforms = { tCrit: { value: tex }, tChitin: { value: chitin }, uSpec: { value: new THREE.Vector3(...(opts.spec || [1, 1, 1])) }, uPat: { value: new THREE.Vector4(...(opts.pat || [0, 0, 0, 0])) }, rHead: v3(rig.head), rPet: v3(rig.petiole), rGas: v3(rig.gaster), rMand: v3(rig.mand), rScape: v3(rig.scape), rEye: v3(rig.eye || [0, 0, 0]), rEyeR: v3(rig.eyeR || [1, 1, 1]), rAnt: { value: new THREE.Vector2(rig.scapeLen, rig.funLen) }, rHip: { value: hips }, rSeg: { value: segs }, rBend: { value: opts.bend || 1.1 }, uHairW: { value: 0.00042 } };
   const N = `#define NLEG ${nleg}\n`;
   const po = {
     solid: 1, key: 'crit' + nleg + (opts.name || ''), uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p, fHead: F_HEAD,
     fColor: /* glsl */`{ float sp=vMask.a; vec3 col=mix(vColA,vColB,vMask.r); float mem=smoothstep(.12,.45,sp)*(1.-step(.7,sp)); col=mix(col,vec3(.42,.27,.13)*(.5+vColB),mem*.55); ${extraColor}
-       float fine=texture2D(tChitin,vLoc.xy*3.1+vLoc.zz*2.3).z, blot=texture2D(tChitin,vLoc.zy*.83+vLoc.xx*.6+.37).z; col*=mix(.66,1.34,fine)*mix(.78,1.22,blot); gFine=fine;
-       gThin=step(9.5,vPart)+step(3.5,vPart)*step(vPart,7.5); float dust=smoothstep(.60,.86,texture2D(tChitin,vLoc.xz*1.7+vLoc.yy*1.3+.11).z+(1.-vMask.g)*.34); col=mix(col,vec3(.235,.175,.120),dust*.22*(1.-step(.75,sp))); gEye=step(.75,sp); col=mix(col,vec3(.010,.008,.007),gEye); gAO=vMask.g; diffuseColor.rgb=col; gTrans=${sss.toFixed(2)}*(vMask.r*.6+gThin*.45)*(1.-gEye); gTransC=vColB*vec3(1.6,1.1,.7); }`,
+       float fine=texture2D(tChitin,vLoc.xy*3.1+vLoc.zz*2.3).z, blot=texture2D(tChitin,vLoc.zy*.83+vLoc.xx*.6+.37).z; col*=mix(.72,1.28,fine)*mix(.80,1.20,blot); gFine=fine; float amb=vMask.r*smoothstep(.25,.85,blot); col=mix(col,col*vec3(1.22,1.42,1.25),amb*.45); // red-brown shell drifts between maroon and amber
+       float seam=smoothstep(.92,.38,vMask.g)*(1.-mem*2.); col*=mix(vec3(1.),vec3(.34,.26,.24),saturate(seam)*(1.-step(.7,sp)));
+       gThin=step(9.5,vPart)+step(3.5,vPart)*step(vPart,7.5); float dust=smoothstep(.60,.86,texture2D(tChitin,vLoc.xz*1.7+vLoc.yy*1.3+.11).z+(1.-vMask.g)*.08); col=mix(col,vec3(.235,.175,.120),dust*.22*(1.-step(.75,sp))); gEye=step(.75,sp); col=mix(col,vec3(.010,.008,.007),gEye); gAO=vMask.g; diffuseColor.rgb=col; gTrans=${sss.toFixed(2)}*(vMask.r*.6+gThin*.45)*(1.-gEye); gTransC=vColB*vec3(1.6,1.1,.7); }`,
     fRough: `roughnessFactor=mix(clamp(vMask.b+${(rough + (opts.matte ?? 0)).toFixed(2)}+(gFine-.5)*.30,.12,1.),.09,gEye); roughnessFactor*=mix(1.,.55,vWet);`,
     fLit: opts.pile ? `{ float fr=pow(1.-saturate(dot(normal,normalize(vViewPosition))),2.5)*(1.-gEye)*(1.-gThin*.6); reflectedLight.indirectDiffuse+=vec3(${opts.pile.map((v) => v.toFixed(3)).join()})*fr*gAO*(iblIrradiance*gSky*.10+uCaveAmb*(1.-gSky)*.30); }` : '',
-    fNormal: /* glsl */`{ vec3 ln=normalize(vLocN); vec3 pn=triN(vLoc,ln,2.4)*.17+triN(vLoc,ln,8.6)*.34; if(gEye>.5){ vec3 e=ln; vec2 uv=vec2(atan(e.y,e.z)*9.5,e.x*0.+asin(clamp(abs(e.x),0.,1.))*9.5)*2.; float h=hexD(uv); vec2 g=vec2(dFdx(h),dFdy(h)); float fw=length(fwidth(uv)); pn=vec3(0.); normal=normalize(normal+vec3(-g.x,-g.y,0.)*.35*smoothstep(.55,.1,fw)); }
-       else { // rotate local perturbation into view space using derivative frame
+    fNormal: /* glsl */`{ vec3 ln=normalize(vLocN); vec3 pn=triN(vLoc,ln,1.7)*.10+triN(vLoc,ln,4.4)*.20+triN(vLoc,ln,8.6)*.34; ${rig.eye ? `if(gEye>.5){ vec3 e=normalize((vLoc-rEye*vec3(sign(vLoc.x),1.,1.))/rEyeR); vec2 uv=normalize(e.yz+1e-5)*acos(clamp(abs(e.x),0.,1.))*11.5; vec3 h=hexC(uv); float fw=length(fwidth(uv)), k=smoothstep(.75,.18,fw); pn=vec3(0.,h.xy)*.95*k; gFacet=mix(1.,smoothstep(.5,.40,h.z),k*.75); }
+       {` : `if(gEye>.5){ vec3 e=ln; vec2 uv=vec2(atan(e.y,e.z)*9.5,e.x*0.+asin(clamp(abs(e.x),0.,1.))*9.5)*2.; float h=hexD(uv); vec2 g=vec2(dFdx(h),dFdy(h)); float fw=length(fwidth(uv)); pn=vec3(0.); normal=normalize(normal+vec3(-g.x,-g.y,0.)*.35*smoothstep(.55,.1,fw)); }
+       else {`} // rotate local perturbation into view space using derivative frame
          vec3 ax=normalize(cross(vec3(.13,.95,.21),ln)), ay=cross(ln,ax); vec2 t=vec2(dot(pn,ax),dot(pn,ay)); vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition); vec3 l0=dFdx(vLoc),l1=dFdy(vLoc); vec2 st0=vec2(dot(l0,ax),dot(l0,ay)),st1=vec2(dot(l1,ax),dot(l1,ay)); vec3 Tn=normalize(q0*st1.y-q1*st0.y), Bn=normalize(-q0*st1.x+q1*st0.x); float dt=st0.x*st1.y-st1.x*st0.y; float sg=dt<0.?-1.:1.; normal=normalize(normal+(Tn*t.x+Bn*t.y)*sg*-1.); } }`,
   };
   const body = patch(new THREE.MeshPhysicalMaterial({ roughness: 0.4, metalness: 0, clearcoat: opts.clearcoat ?? 0.55, clearcoatRoughness: opts.coatRough ?? 0.28, envMapIntensity: 1 }), po);
   const hair = patch(new THREE.MeshStandardMaterial({ roughness: 0.42, side: THREE.DoubleSide }), {
     solid: 1, key: 'hair' + nleg + (opts.name || ''), uniforms: { ...uniforms, uHairC: { value: new THREE.Color(...hairColor) } }, vHead: N + HAIR_HEAD, vNormalFull: HAIR.n, vPosFull: HAIR.p, fHead: F_HEAD + 'varying float vT; varying float vTone; uniform vec3 uHairC;',
-    fColor: `diffuseColor.rgb=uHairC*mix(.35,1.25,vTone)*mix(.45,1.15,vT); gTrans=.6; gTransC=uHairC*1.3; gAO=mix(.35,.95,vT);`,
+    fColor: `vec3 hc=${opts.pile ? 'mix(uHairC,vec3(.30,.292,.28),smoothstep(.12,.05,vColB.r))' : 'uHairC'}; diffuseColor.rgb=hc*mix(.22,1.25,vTone)*mix(.45,1.15,vT); gTrans=.45; gTransC=hc*mix(.30,1.1,vTone); gAO=mix(.35,.95,vT);`,
   });
   const depth = depthOf({ key: 'critd' + nleg, uniforms, vHead: N + HEAD, vNormalFull: V_BODY.n, vPosFull: V_BODY.p });
   return { body, hair, depth, uniforms };
@@ -108,7 +111,7 @@ export class CritterRenderer {
   add(row, dist) { this.q.push([row, dist * this.lodBias]); }
   end() { // nearest first, with a budget for the full-detail meshes; full-detail animals cast the next LOD's shadow
     const r = this.ranges, Q = this.q.sort((a, b) => a[1] - b[1]), top = this.cap || 12; const near = [];
-    Q.forEach(([row, d], k) => { let i = 0; while (i < this.lods.length - 1 && d > r[i]) i++; if (k >= top && i === 0 && this.lods.length > 1) i = 1; const L = this.lods[i]; L.id.array[L.n++] = row; if (i === 0) near.push(row); if (this.hair) { const h = d < r[0] * 0.62 && k < top * 0.6 ? this.hair[0] : d < r[0] * 2 && k < top * 3 ? this.hair[1] : null; if (h) h.id.array[h.n++] = row; } });
+    Q.forEach(([row, d], k) => { let i = 0; while (i < this.lods.length - 1 && d > r[i]) i++; if (k >= top && i === 0 && this.lods.length > 1) i = 1; const L = this.lods[i]; L.id.array[L.n++] = row; if (i === 0) near.push(row); if (this.hair) { const h = d < r[0] * 0.62 && k < Math.max(2, top * 0.35) ? this.hair[0] : d < r[0] * 2 && k < top * 3 ? this.hair[1] : null; if (h) h.id.array[h.n++] = row; } });
     if (this.lods.length > 1) { const L = this.lods[1]; let n = L.n; for (const row of near) if (n < this.max) L.id.array[n++] = row; L.sh = n; }
     this.lods.forEach((l, i) => { l.m.geometry.instanceCount = l.n; l.m.visible = l.n > 0 || (i === 1 && l.sh > 0); l.id.needsUpdate = true; }); for (const l of this.hair || []) { l.m.geometry.instanceCount = l.n; l.m.visible = l.n > 0; l.id.needsUpdate = true; } this.tex.needsUpdate = true;
   }

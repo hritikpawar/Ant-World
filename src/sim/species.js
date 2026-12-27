@@ -1,6 +1,6 @@
 // Visual + rig options per animal (colours are linear albedo).
 export const CRITTERS = {
-  ant: { headPitch: 0.62, sss: 0.4, hairColor: [0.44, 0.32, 0.18], clearcoat: 0.24, coatRough: 0.36, matte: 0.07, pile: [0.42, 0.33, 0.21], ant: [0.80, 0.62, 0.40, -0.42], colA: [0.020, 0.012, 0.009], colB: [0.235, 0.060, 0.019] },
+  ant: { headPitch: 0.62, sss: 0.4, hairColor: [0.42, 0.335, 0.215], clearcoat: 0.24, coatRough: 0.36, matte: 0.07, pile: [0.42, 0.33, 0.21], ant: [0.80, 0.62, 0.40, -0.42], colA: [0.020, 0.012, 0.009], colB: [0.235, 0.060, 0.019] },
   queen: { headPitch: 0.62, bend: 0.6, sss: 0.4, hairColor: [0.66, 0.49, 0.28], clearcoat: 0.42, coatRough: 0.26, matte: 0.02, pile: [0.42, 0.33, 0.21], ranges: [20, 60, 1e9], ant: [0.80, 0.62, 0.40, -0.42], colA: [0.030, 0.014, 0.009], colB: [0.38, 0.10, 0.03] },
 };
 export const PALETTE = {
